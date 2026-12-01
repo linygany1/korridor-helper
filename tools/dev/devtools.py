@@ -1,0 +1,154 @@
+"""KORRIDOR dev tools: test keys that WRITE game memory. NOT part of the release (make_release.py ships a whitelist).
+
+F9  to the boss: MainManager.currentSegment = 31; LevelManager spawns the boss once by itself.
+F10 invincibility: the game's own static flag Player.invincible (Player.TakeDamage returns early).
+F6  fast-forward x10: Time.timeScale (what the developers' debug fast-forward does). Turns itself off near the
+    boss, on choices / pause and at low HP.
+Runs on its own (separate small window); the helper itself stays read-only.
+"""
+import ctypes
+import os
+import sys
+import time
+import tkinter as tk
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
+import live as L  # noqa: E402
+import timescale as TS  # noqa: E402
+
+BOSS_SEGMENT = 31
+VK_F6, VK_F9, VK_F10 = 0x75, 0x78, 0x79
+BG, FG, DIM, RED, GREEN, YEL = '#16161a', '#e6e6e6', '#8a8a94', '#ff6b6b', '#7bd88f', '#ffcc66'
+
+
+class DevTools:
+    def __init__(self, root):
+        self.root = root
+        self.lv = L.Live()
+        self.ts = None
+        self.fast = False
+        self.keys = {}
+        self.hp_peak = 0.0
+        self.msg = 'жду игру…'
+        root.title('KORRIDOR: тестовые клавиши (меняют память игры)')
+        root.configure(bg=BG)
+        root.geometry('460x210')
+        root.attributes('-topmost', True)
+        tk.Label(root, text='ТОЛЬКО ДЛЯ ТЕСТОВ: эти клавиши меняют память игры', bg=BG, fg=RED,
+                 font=('Segoe UI', 10, 'bold')).pack(pady=(8, 2))
+        tk.Label(root, text='F9 — к боссу этажа    F10 — бессмертие    F6 — ускорение ×10', bg=BG, fg=FG).pack()
+        self.state = tk.Label(root, text='', bg=BG, fg=DIM, justify='left', font=('Consolas', 10))
+        self.state.pack(pady=6)
+        row = tk.Frame(root, bg=BG)
+        row.pack()
+        for text, fn in (('К боссу (F9)', self.to_boss), ('Бессмертие (F10)', self.toggle_god),
+                         ('Ускорение (F6)', self.toggle_fast)):
+            tk.Button(row, text=text, bg='#2a2a32', fg=FG, relief='flat', activebackground='#3a3a48',
+                      command=fn).pack(side='left', padx=4)
+        self.status = tk.Label(root, text='', bg=BG, fg=YEL)
+        self.status.pack(pady=6)
+        self.tick()
+
+    # ------------------------------------------------------------------ game access
+    @property
+    def g(self):
+        return self.lv.g
+
+    def read(self):
+        self.lv.attach()
+        return self.lv.read()
+
+    def pressed(self, vk):
+        down = bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
+        hit = down and not self.keys.get(vk)
+        self.keys[vk] = down
+        return hit
+
+    # ------------------------------------------------------------------ actions
+    def to_boss(self):
+        st = self.read()
+        mm = self.lv.singleton('MainManager')
+        seg = self.g.num(mm, 'MainManager', 'currentSegment') if mm else None
+        if st.get('in_level') and st.get('started') and st.get('state') == 'play' and seg is not None \
+                and seg < BOSS_SEGMENT:
+            self.g.pm.write_int(mm + self.g.off('MainManager', 'currentSegment'), BOSS_SEGMENT)
+            self.msg = 'F9: сегмент %d → %d, босс должен появиться' % (seg, BOSS_SEGMENT)
+        else:
+            self.msg = 'F9: только во время игры на уровне'
+
+    def toggle_god(self):
+        st = self.read()
+        a = self.g.static('Player', 'invincible')
+        if a and st.get('in_level') and st.get('started'):
+            new = 0 if self.g.u8(a) else 1
+            self.g.pm.write_uchar(a, new)
+            self.msg = 'F10: бессмертие %s' % ('вкл' if new else 'выкл')
+        else:
+            self.msg = 'F10: только на уровне'
+
+    def toggle_fast(self):
+        st = self.read()
+        if st.get('in_level') and st.get('started') and st.get('state') == 'play':
+            self.fast = not self.fast
+            self.msg = 'F6: ускорение ×10 %s' % ('вкл' if self.fast else 'выкл')
+        else:
+            self.msg = 'F6: только во время игры на уровне'
+
+    # ------------------------------------------------------------------ loop
+    def tick(self):
+        try:
+            self.step()
+        except Exception as ex:          # game closed / restarting
+            self.lv = L.Live()
+            self.ts = None
+            self.msg = 'нет игры: %s' % ex
+        self.status.config(text=self.msg)
+        self.root.after(100, self.tick)
+
+    def step(self):
+        st = self.read()
+        if self.ts is None:
+            self.ts = TS.TimeScale(self.g)
+        if self.pressed(VK_F9):
+            self.to_boss()
+        if self.pressed(VK_F10):
+            self.toggle_god()
+        if self.pressed(VK_F6):
+            self.toggle_fast()
+        playing = st.get('in_level') and st.get('started') and st.get('state') == 'play'
+        mm = self.lv.singleton('MainManager')
+        seg = self.g.num(mm, 'MainManager', 'currentSegment') if mm else None
+        hp = st.get('hp') or 0
+        self.hp_peak = max(self.hp_peak, hp) if playing or st.get('state') == 'pause' else 0.0
+        stop = (not playing or st.get('boss') or (seg is not None and seg >= BOSS_SEGMENT - 2)
+                or (self.hp_peak and hp < 0.4 * self.hp_peak))
+        if self.fast and stop:
+            self.fast = False
+            self.msg = 'ускорение выключено (%s)' % ('босс близко' if (seg or 0) >= BOSS_SEGMENT - 2 or st.get('boss')
+                                                     else 'мало ОЗ' if playing else 'пауза/выбор')
+        if playing:
+            cur = self.ts.get()
+            if self.fast and cur is not None and abs(cur - 10.0) > 0.01:
+                self.ts.set(10.0)
+            elif not self.fast and cur is not None and cur > 1.5:
+                self.ts.set(1.0)               # leave nothing behind after turning it off
+        if self.ts.err and self.fast:
+            self.msg = 'ускорение недоступно: %s' % self.ts.err
+        inv_a = self.g.static('Player', 'invincible')
+        inv = bool(inv_a and self.g.u8(inv_a))
+        self.state.config(text='забег: %s   этаж %s   отрезок %s   ОЗ %.0f\nбессмертие: %s   ускорение: %s' % (
+            st.get('state') or '—', (st.get('stage') or 0) + 1 if st.get('started') else '—',
+            seg if seg is not None else '—', hp, 'ВКЛ' if inv else 'выкл', '×10' if self.fast else 'выкл'),
+            fg=RED if inv or self.fast else DIM)
+
+
+def main():
+    root = tk.Tk()
+    DevTools(root)
+    root.mainloop()
+
+
+if __name__ == '__main__':
+    main()

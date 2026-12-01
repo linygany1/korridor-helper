@@ -1,0 +1,91 @@
+{
+  "_comment": "Настройки помощника сборки. Всё можно менять. Веса подобраны вручную (эвристика), а не взяты из кода игры.",
+
+  "_base": "базовые статы берутся из data/player_settings.json (извлечены из игры), формулы — из кода игры, см. FORMULAS.md",
+
+  "enemyMix": {"Imp": 0.75, "Grunt": 0.2, "Troll": 0.05},
+  "_enemyMix": "примерная доля врагов в коридоре; их ОЗ на текущем этаже берутся из данных игры. Позже заменится реальными врагами из памяти",
+  "approachTime": 4.0,
+  "_approachTime": "сколько секунд враг идёт до вас под огнём: чем дольше вы его убиваете, тем больше ОЗ у него остаётся при столкновении",
+  "bloodlustKillsInRange": 0.8,
+  "_bloodlustKillsInRange": "сколько врагов в секунду умирает в радиусе 3.2 от вас (для аптайма кровожадности); уточняется по записям",
+  "gemFutureWeight": 0.6,
+  "_gemFutureWeight": "камни остаются до конца забега: доля оценки по следующему этажу",
+  "hpBufferShare": 0.5,
+  "_hpBufferShare": "какую долю макс. ОЗ можно тратить на убийства телом (остальное запас)",
+  "minContactLoss": 0.01,
+  "_minContactLoss": "минимальная потеря за столкновение (доля ОЗ врага), чтобы броня выше ОЗ врага не давала бесконечность",
+  "fullHPUptime": 0.5,
+  "_fullHPUptime": "доля времени на полном здоровье, для бонусов 'при полном ОЗ' (предположение)",
+
+  "weights": {
+    "offense": 1.0,
+    "defense": 0.7,
+    "mobility": 0.25,
+    "special": 0.5,
+    "family": 0.01,
+    "_family": "бонус за каждый уже взятый предмет той же ветки (holy, кровь, золото, камни...); броня и реген не нужны: они посчитаны по формулам, максимум 4 предмета"
+  },
+
+  "pierceValue": 0.35,
+  "markGoldValue": 60,
+  "_markGoldValue": "сколько золота считать за 1 метку при сравнении цен (предположение)",
+
+  "families": {
+    "holy":   ["holy", "divineShield", "widerHolyBash"],
+    "blood":  ["bloodlust", "bloodbile", "bloodbat", "bloodbats"],
+    "gold":   ["gold", "goldenImp", "Imp", "marks", "hpPerMark", "impsDontDropGold"],
+    "gems":   ["GemBuff", "priestsGive2Gems"],
+    "reroll": ["reroll"]
+  },
+
+  "familyNames": {
+    "holy": "священная ветка", "blood": "ветка крови", "armor": "броня", "regen": "регенерация",
+    "gold": "золото и метки", "gems": "камни ворот", "reroll": "перебросы"
+  },
+
+  "_special": "оценка особых эффектов, которые не сводятся к урону/выживаемости (очки за 1 единицу бонуса, умножаются на amount)",
+  "special": {
+    "lightning": 8, "aura": 8, "fire": 1.5, "plague": 2.5, "echoDamage": 0.12, "shadowDamageMultiplier": 0.2,
+    "portals": 7, "portalsExtraBullets": 3, "holyLaser": 7, "holyHammer": 0.01, "holyHammerSize": 2,
+    "holyBashAmount": 5, "widerHolyBash": 3, "damoclesAmount": 6, "damoclesKills": 3, "bloodbat": 6,
+    "bloodbatDamage": 0.2, "scarDamage": 0.08, "scarActivationMultiplier": 0.03, "scarDamageMultiplier": 0.01,
+    "silverBullet": 0.15, "silverBulletPierce": 1, "megaSilverBullet": 4, "revenge": 0.08, "revengeRange": 0.2,
+    "avengeRange": 0.2, "focus": 0.2, "execute": 0.2, "bulletOverkill": 4, "fireCombusts": 4, "plagueHeals": 4,
+    "auraTravelsFurther": 3, "echoSpeedMultiplier": 0.02, "lightingBouncesDamageMultiplierBonus": 0.15,
+    "holyCollapseDamageMultiplier": 0.6, "holyCollapseLessReduction": 3, "ondeFireRateMultiplier": 0.06,
+    "ondeSpeedMultiplier": 0.03, "randomBulletSize": 2, "bulletSize": 2, "bulletSpeed": 0.05,
+    "holyBulletDamage": 0.008, "holyBulletPierce": 0.8, "holyFervorReloadSpeedMultiplier": 0.012,
+    "holyCooldown": 0.12, "holyFervorDuration": 0.15, "holyDamage": 0.05, "holyRegen": 0.01,
+    "holySideCannonsPairBonus": 3, "divineShield": 5, "revive": 5, "cantBeStunnedOrSlowed": 3,
+    "cantTakeDamageZone": 3, 
+    "bloodlustMaxStacks": 2.5, "bloodlustRegenMultiplier": 0.01, "bloodlustSideCannonsPairBonus": 2.5,
+    "bloodbileSlow": 0.1, "bloodbileDuration": 0.5, "bloodbileDamage": 0.15, "holyHammerSizeIsBloodlustSize": 3,
+    "goldMultiplier": 0.01, "goldenImpInitialCount": 0.3, "goldImpSpread": 1.5, "markImpSpread": 1.5,
+    "marksImpsToGolden": 1.5, "goldenImpstoMark": 1.5, "impsDontDropGold": -2, "hpPerMark": 0.25,
+    "rerollPerLevel": 1.2, "priestsExplode": 2, "trollsHeal": 0.004,
+    "priestsGive2Gems_Damage": 2.5, "priestsGive2Gems_Reload": 2.5, "priestsGive2Gems_Regen": 2,
+    "priestsGive2Gems_Armor": 2, "priestsGive2Gems_Holy": 2,
+    "fireRateGemBuff": 0.4, "damageGemBuff": 0.4, "regenGemBuff": 0.3, "armorGemBuff": 0.3, "holyGemBuff": 0.3,
+    "_GemBuff": "GemBuff умножается на число таких камней в сборке (gem_reload, gem_damage, ...)",
+    "gunSpread": -0.02, "bulletNoise": -0.5, "sideCannonsSpread": -0.02
+  },
+
+  "gemBuffTarget": {
+    "fireRateGemBuff": "gem_reload", "damageGemBuff": "gem_damage", "regenGemBuff": "gem_regen",
+    "armorGemBuff": "gem_armor", "holyGemBuff": "gem_holy"
+  },
+
+  "needs": {
+    "_comment": "бонус -> какая часть сборки нужна, чтобы он работал (подсказка о синергии)",
+    "baseDamagePerArmor": "armor", "weightDamage": "weight", "weightDoesntAffectMovement": "weight",
+    "armorMultiplier": "armor", "holySideCannonsPairBonus": "sideCannonsPairAmount", "bloodlustSideCannonsPairBonus": "sideCannonsPairAmount",
+    "silverBulletPierce": "silverBullet", "megaSilverBullet": "silverBullet",
+    "lightingBouncesDamageMultiplierBonus": "lightning", "fireCombusts": "fire", "plagueHeals": "plague",
+    "auraTravelsFurther": "aura", "echoSpeedMultiplier": "echoDamage", "shadowHasArmor": "shadowDamageMultiplier",
+    "portalsExtraBullets": "portals", "ondeSpeedMultiplier": "ondeFireRateMultiplier",
+    "holyCollapseLessReduction": "holyCollapseDamageMultiplier", "widerHolyBash": "holyBashAmount",
+    "damoclesKills": "damoclesAmount", "bloodbatDamage": "bloodbat", "scarActivationMultiplier": "scarDamage",
+    "scarDamageMultiplier": "scarDamage", "holyHammerSizeIsBloodlustSize": "holyHammer"
+  }
+}

@@ -1,0 +1,5 @@
+pymem>=1.13
+numpy>=1.26
+Pillow>=10.0
+capstone>=5.0
+pefile>=2023.2.7

@@ -1,0 +1,808 @@
+"""KORRIDOR build helper window. Read-only: reads game memory (gates, rune choice, items) and SaveFile.data.
+Never writes to the game.
+
+Run:  python build_helper.py          (watch the real save file)
+      python build_helper.py --demo   (sample build, for testing without the game)
+"""
+import json
+import os
+import sys
+import threading
+import time
+import tkinter as tk
+from collections import Counter
+from tkinter import ttk
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+
+def _add_user_site():
+    """Packages installed with `pip install --user` (capstone) live in %APPDATA%/Python/PythonXY/site-packages.
+    A launch from the .bat / Explorer does not always have that folder on sys.path: add it explicitly."""
+    import site
+    ver = 'Python%d%d' % sys.version_info[:2]
+    cands = []
+    try:
+        cands.append(site.getusersitepackages())
+    except Exception:
+        pass
+    for base in (os.environ.get('APPDATA'),
+                 os.path.join(os.environ.get('USERPROFILE') or os.path.expanduser('~'), 'AppData', 'Roaming')):
+        if base:
+            cands.append(os.path.join(base, 'Python', ver, 'site-packages'))
+    for p in cands:
+        if p and os.path.isdir(p) and p not in sys.path:
+            site.addsitedir(p)
+
+
+_add_user_site()
+import builder as B  # noqa: E402
+import runlog as RL  # noqa: E402
+try:
+    import live as L  # noqa: E402  (needs pymem; without it the helper works from the save file only)
+except Exception:  # pragma: no cover
+    L = None
+
+BG, FG, DIM, GOOD, BAD, ACC = '#16161a', '#e6e6e6', '#8a8a94', '#7bd88f', '#ff6b6b', '#ffcc66'
+TYPE_RU = {'rune': 'Руны', 'trinket': 'Тринкеты', 'gem': 'Камни'}
+
+DEMO_IDS = (['rune_strength', 'rune_burst', 'rune_sidecannons'] + ['gem_damage'] * 8 + ['gem_reload'] * 10
+            + ['gem_armor'] * 3 + ['trinket_armordamage'])
+DEMO_CTX = dict(gold=4200, marks=12, level=2, stage=2, started=True, visited=['CatacombScene_Rome'])
+
+
+CFG_PATH = os.path.join(B.ROOT, 'config', 'overlay.json')
+STARTUP_NOTICE = []          # [text, 'bad'|'warn'] from the self-check after a game update
+# (key, checkbox text, hint). Defaults live in esp.DEFAULT_OPTS.
+SETTINGS = [
+    ('Коридор', [
+        ('advice', 'Совет, где стоять', 'зелёная рамка, «уйди», пояснение'),
+        ('targets', 'Ключевые цели', 'рамки жрецов, золотых импов и импов метки'),
+        ('rays', 'Лучи к целям', 'линия от героя и номер линии цели'),
+        ('lanes', 'Линии и где стою', 'разметка шести линий, ваша линия, кольцо под героем'),
+        ('hazards', 'Опасности', 'огонь на полу, стрелы, взрыв тролля'),
+        ('gates', 'Советы на воротах', ''),
+        ('epiphany', 'Прозрение', 'сколько ещё длится ускорение'),
+        ('detail', 'Подробный режим', 'всё сразу: что убивать телом, цена линий'),
+    ]),
+    ('Боссы', [
+        ('boss', 'Атаки боссов', 'где ударит, отсчёт, кто выйдет'),
+    ]),
+    ('Катакомбы', [
+        ('shop', 'Магазин', 'оценки товаров, наперстки, какой камень отдать'),
+        ('runes', 'Выбор и бан рун', ''),
+        ('route', 'Маршрут по катакомбам', 'куда ведут двери, нужные ключи, тратить или копить на следующий магазин'),
+        ('secrets', 'Секреты и клады', 'поиск тайников в комнате, список кладов'),
+    ]),
+    ('Запись', [
+        ('record', 'Записывать уровни', 'recordings/: кадры и снимки экрана для разбора'),
+        ('journal', 'Журнал забегов', 'runs/journal.json'),
+    ]),
+    ('Обновления', [
+        ('update', 'Проверять обновления при запуске', 'спрашивает GitHub, есть ли новая версия'),
+    ]),
+]
+try:
+    from esp import DEFAULT_OPTS as E_DEFAULTS
+except Exception:  # pragma: no cover
+    E_DEFAULTS = {'detail': False}
+
+
+def load_overlay_cfg():
+    try:
+        return json.load(open(CFG_PATH, encoding='utf-8'))
+    except Exception:
+        return {}
+
+
+def save_overlay_cfg(d):
+    try:
+        with open(CFG_PATH, 'w', encoding='utf-8') as f:
+            json.dump(d, f, ensure_ascii=False)
+    except Exception:
+        pass
+
+
+class App:
+    def __init__(self, root, demo=False):
+        self.root, self.demo = root, demo
+        self.cat = B.Catalog()
+        self.mtime = None
+        self.ids, self.ctx, self.purchased = [], {}, {}
+        self.live, self.live_retry, self.live_key = None, 0.0, None
+        self.log_path, self.log_last = None, None
+        self.journal, self.journal_seen = None, None
+        if not demo:
+            try:
+                self.journal = RL.load()
+                import atexit
+                atexit.register(self.journal.save)
+            except Exception as ex:
+                print('run journal disabled:', ex)
+        if L is None:
+            self.live_retry = float('inf')
+        try:
+            from version import __version__ as ver
+        except Exception:
+            ver = ''
+        root.title('KORRIDOR: помощник сборки %s' % ver)
+        root.configure(bg=BG)
+        root.geometry('560x820')
+        root.attributes('-topmost', True)
+        st = ttk.Style(root)
+        st.theme_use('clam')
+        st.configure('.', background=BG, foreground=FG, fieldbackground=BG, font=('Segoe UI', 10))
+        st.configure('Treeview', background='#1e1e24', fieldbackground='#1e1e24', foreground=FG, rowheight=22)
+        st.configure('Treeview.Heading', background='#2a2a32', foreground=FG)
+        st.map('Treeview', background=[('selected', '#3a3a48')])
+        st.configure('TNotebook.Tab', background='#2a2a32', foreground=FG, padding=(10, 4))
+        st.map('TNotebook.Tab', background=[('selected', '#3a3a48')])
+        st.map('TCombobox', fieldbackground=[('readonly', '#2a2a32')], foreground=[('readonly', FG)],
+               selectbackground=[('readonly', '#2a2a32')], selectforeground=[('readonly', FG)])
+        root.option_add('*TCombobox*Listbox.background', '#2a2a32')
+        root.option_add('*TCombobox*Listbox.foreground', FG)
+
+        top = tk.Frame(root, bg=BG)
+        top.pack(fill='x', padx=8, pady=(8, 2))
+        self.status = tk.Label(top, text='', bg=BG, fg=DIM, anchor='w', justify='left')
+        self.status.pack(side='left', fill='x', expand=True)
+        self.topmost = tk.BooleanVar(value=True)
+        tk.Checkbutton(top, text='поверх окон', variable=self.topmost, bg=BG, fg=DIM, selectcolor=BG,
+                       activebackground=BG, command=lambda: root.attributes('-topmost', self.topmost.get())
+                       ).pack(side='right')
+        # in-game row overlay (enemies, lane cost, special imps, troll blasts)
+        self.esp = None
+        self.cfg = load_overlay_cfg()
+        self.esp_on = tk.BooleanVar(value=self.cfg.get('overlay', True))
+        self.opt_vars = {}
+        if not demo and L is not None:
+            try:
+                import esp as E
+                self.esp = E.Esp(root, self.cat)
+            except Exception as ex:  # overlay is optional
+                self.esp = None
+                import traceback
+                try:
+                    with open(os.path.join(B.ROOT, 'logs', 'overlay_errors.txt'), 'a', encoding='utf-8') as f:
+                        f.write(time.strftime('%Y-%m-%d %H:%M:%S overlay disabled\n') + traceback.format_exc() + '\n')
+                except Exception:
+                    pass
+                self.overlay_error = str(ex)
+            tk.Checkbutton(top, text='оверлей в игре (F7)', variable=self.esp_on, bg=BG, fg=DIM, selectcolor=BG,
+                           activebackground=BG, command=self.toggle_esp).pack(side='right')
+
+        self.notice = tk.Label(root, text='', bg=BG, fg=ACC, anchor='w', justify='left', cursor='hand2')
+        self.notice.pack(fill='x', padx=8)
+        self.notice.bind('<Button-1>', lambda e: self.open_log(self.notice_file))
+        self.notice_file = None
+        if STARTUP_NOTICE and STARTUP_NOTICE[0]:
+            self.show_notice(STARTUP_NOTICE[0], BAD if STARTUP_NOTICE[1] == 'bad' else ACC,
+                             os.path.join(B.ROOT, 'logs', 'selfcheck.txt'))
+        self.summary = tk.Label(root, text='', bg=BG, fg=FG, anchor='w', justify='left', font=('Consolas', 10))
+        self.summary.pack(fill='x', padx=8, pady=2)
+
+        # --- live choice panel (gates / rune choice)
+        self.choice = tk.Frame(root, bg='#202028', highlightthickness=1, highlightbackground='#3a3a48')
+        self.choice.pack(fill='x', padx=8, pady=4)
+        self.choice_title = tk.Label(self.choice, text='Выбор: ждём ворота или руны', bg='#202028', fg=DIM,
+                                     anchor='w', font=('Segoe UI', 10, 'bold'))
+        self.choice_title.pack(fill='x', padx=6, pady=(4, 0))
+        self.choice_rows = tk.Frame(self.choice, bg='#202028')
+        self.choice_rows.pack(fill='x', padx=6, pady=(0, 6))
+        self.choice_sig = None
+
+        nb = ttk.Notebook(root)
+        nb.pack(fill='both', expand=True, padx=6, pady=6)
+        # --- shop tab
+        shop = tk.Frame(nb, bg=BG)
+        nb.add(shop, text='Магазин')
+        bar = tk.Frame(shop, bg=BG)
+        bar.pack(fill='x', pady=4)
+        tk.Label(bar, text='Город:', bg=BG, fg=FG).pack(side='left')
+        self.city = tk.StringVar(value='авто')
+        names = ['авто'] + [B.CITY_RU[c] for c in B.CITIES]
+        cb = ttk.Combobox(bar, textvariable=self.city, values=names, state='readonly', width=18)
+        cb.pack(side='left', padx=4)
+        cb.bind('<<ComboboxSelected>>', lambda e: self.render())
+        self.only_afford = tk.BooleanVar(value=False)
+        tk.Checkbutton(bar, text='только по карману', variable=self.only_afford, bg=BG, fg=FG, selectcolor=BG,
+                       activebackground=BG, command=self.render).pack(side='left', padx=8)
+        self.shop_tree = ttk.Treeview(shop, columns=('price', 'delta', 'per'), show='tree headings', height=14)
+        self.shop_tree.heading('#0', text='Предмет')
+        self.shop_tree.heading('price', text='Цена')
+        self.shop_tree.heading('delta', text='Прирост')
+        self.shop_tree.heading('per', text='на 1000')
+        self.shop_tree.column('#0', width=250)
+        for c, w in (('price', 80), ('delta', 70), ('per', 70)):
+            self.shop_tree.column(c, width=w, anchor='e')
+        self.shop_tree.pack(fill='both', expand=True)
+        self.shop_tree.tag_configure('poor', foreground=DIM)
+        self.shop_tree.tag_configure('top', foreground=GOOD)
+        self.shop_tree.tag_configure('neg', foreground=BAD)
+        self.shop_tree.bind('<<TreeviewSelect>>', self.show_offer)
+        self.offer_info = tk.Label(shop, text='Выберите предмет, чтобы увидеть детали', bg=BG, fg=DIM,
+                                   anchor='nw', justify='left', wraplength=520, height=5)
+        self.offer_info.pack(fill='x', pady=4)
+        # --- build tab
+        build = tk.Frame(nb, bg=BG)
+        nb.add(build, text='Сборка')
+        self.build_tree = ttk.Treeview(build, columns=('n', 'bon'), show='tree headings')
+        self.build_tree.heading('#0', text='Предмет')
+        self.build_tree.heading('n', text='×')
+        self.build_tree.heading('bon', text='Бонусы')
+        self.build_tree.column('#0', width=190)
+        self.build_tree.column('n', width=36, anchor='center')
+        self.build_tree.column('bon', width=300)
+        self.build_tree.pack(fill='both', expand=True)
+        # --- synergy tab
+        syn = tk.Frame(nb, bg=BG)
+        nb.add(syn, text='Синергии')
+        self.syn_text = tk.Text(syn, bg='#1e1e24', fg=FG, wrap='word', relief='flat', font=('Segoe UI', 10))
+        self.syn_text.pack(fill='both', expand=True)
+        for tag, col in (('good', GOOD), ('bad', BAD), ('tip', ACC), ('info', FG)):
+            self.syn_text.tag_configure(tag, foreground=col)
+        # --- run journal tab
+        jt = tk.Frame(nb, bg=BG)
+        nb.add(jt, text='Журнал')
+        jbar = tk.Frame(jt, bg=BG)
+        jbar.pack(fill='x', pady=4)
+        self.j_tests = tk.BooleanVar(value=False)
+        tk.Checkbutton(jbar, text='с тестовыми', variable=self.j_tests, bg=BG, fg=FG, selectcolor=BG,
+                       activebackground=BG, command=lambda: self.render_journal(True)).pack(side='left')
+        tk.Button(jbar, text='Что работает', bg='#2a2a32', fg=FG, relief='flat', activebackground='#3a3a48',
+                  command=self.show_analysis).pack(side='right')
+        self.j_tree = ttk.Treeview(jt, columns=('res', 'where', 'min', 'boss', 'runes'), show='tree headings',
+                                   height=8)
+        for c, t_, w in (('#0', 'Дата', 82), ('res', 'Итог', 58), ('where', 'Докуда дошёл', 150),
+                         ('min', 'Мин', 36), ('boss', 'Боссов', 50), ('runes', 'Руны', 200)):
+            self.j_tree.heading(c, text=t_)
+            self.j_tree.column(c, width=w, anchor='w' if c in ('#0', 'where', 'runes', 'res') else 'center')
+        self.j_tree.tag_configure('best', foreground=GOOD)
+        self.j_tree.tag_configure('test', foreground=DIM)
+        self.j_tree.tag_configure('active', foreground=ACC)
+        self.j_tree.pack(fill='x')
+        self.j_tree.bind('<<TreeviewSelect>>', self.show_run)
+        self.j_text = tk.Text(jt, bg='#1e1e24', fg=FG, wrap='word', relief='flat', font=('Segoe UI', 10))
+        self.j_text.pack(fill='both', expand=True, pady=(4, 0))
+        for tag, col in (('good', GOOD), ('bad', BAD), ('tip', ACC), ('info', FG), ('dim', DIM)):
+            self.j_text.tag_configure(tag, foreground=col)
+        self.j_text.tag_configure('h', font=('Segoe UI', 10, 'bold'))
+        self.j_runs, self.j_render_t, self.j_view = {}, 0.0, 'analysis'
+        self.build_settings_tab(nb)
+        if not demo and self.options().get('update', True):
+            threading.Thread(target=self.check_update, daemon=True).start()
+        self.rows = {}
+        self.render_journal(True)
+        self.tick()
+
+    # ---------------------------------------------------------------- data
+    def tick(self):
+        try:
+            if self.demo:
+                if self.mtime is None:
+                    self.ids, self.ctx, self.purchased, self.mtime = list(DEMO_IDS), dict(DEMO_CTX), {}, 1
+                    self.render()
+                    self.render_choice(dict(gates=[dict(left='gem_damage', right='gem_reload', entered=False,
+                                                        segment=1)],
+                                            rune_choice=dict(items=['rune_pierce', 'rune_lightning', 'rune_reload'],
+                                                             can_choose=True, picked=False)))
+            elif self.poll_live():
+                pass
+            else:
+                m = os.path.getmtime(B.SAVE_PATH)
+                if m != self.mtime:
+                    time.sleep(0.15)        # let the game finish writing
+                    self.ids, self.ctx, self.purchased, _ = B.load_save()
+                    self.mtime = m
+                    self.render()
+        except FileNotFoundError:
+            self.status.config(text='Не найден файл сохранения:\n' + B.SAVE_PATH, fg=BAD)
+        except Exception as ex:  # half-written file etc.: try again next tick
+            self.status.config(text='Ошибка чтения сохранения: %s' % ex, fg=BAD)
+        self.render_journal()
+        if self.esp is not None and self.esp.enabled != self.esp_on.get():
+            self.esp_on.set(self.esp.enabled)
+            self.toggle_esp()
+        self.root.after(300 if self.live else 1000, self.tick)
+
+    # ---------------------------------------------------------------- updates from GitHub
+    def check_update(self):
+        try:
+            import updater
+            info = updater.check()
+        except Exception:
+            return                                   # offline / GitHub unavailable: say nothing
+        if info:
+            self.root.after(0, lambda: self.offer_update(info))
+
+    def offer_update(self, info):
+        self.update_info = info
+        self.notice_file = None
+        self.notice.config(text='⬇ Доступна версия %s. Нажмите, чтобы обновить.' % info['version'], fg=GOOD)
+        self.notice.unbind('<Button-1>')
+        self.notice.bind('<Button-1>', lambda e: self.do_update())
+
+    def do_update(self):
+        from tkinter import messagebox
+        info = self.update_info
+        notes = info['notes'][:900] or 'без описания'
+        if not messagebox.askyesno('Обновление помощника', 'Обновить до версии %s?' % info['version'] + chr(10) * 2
+                                   + notes + chr(10) * 2 + 'Настройки, журнал и записи сохранятся. '
+                                   'Помощник перезапустится.'):
+            return
+        self.notice.config(text='Скачиваю обновление…', fg=ACC)
+
+        def work():
+            import updater
+            try:
+                def prog(done, total):
+                    if total:
+                        self.root.after(0, lambda: self.notice.config(
+                            text='Скачиваю обновление… %d%%' % (100 * done // total), fg=ACC))
+                updater.apply(info, prog)
+            except Exception as ex:
+                msg = str(ex)
+                self.root.after(0, lambda: self.notice.config(text='Обновить не удалось: %s' % msg, fg=BAD))
+                return
+            self.root.after(0, self.restart_after_update)
+        threading.Thread(target=work, daemon=True).start()
+
+    def restart_after_update(self):
+        import updater
+        try:
+            if self.journal:
+                self.journal.save()
+        except Exception:
+            pass
+        updater.restart()
+        self.root.destroy()
+
+    def show_notice(self, text, color=ACC, file=None):
+        self.notice_file = file
+        self.notice.config(text=('⚠ ' + text) + ('  (нажмите, чтобы открыть)' if file else ''), fg=color)
+
+    def open_log(self, path):
+        try:
+            if path and os.path.exists(path):
+                os.startfile(path)
+        except Exception:
+            pass
+
+    def build_settings_tab(self, nb):
+        tab = tk.Frame(nb, bg=BG)
+        nb.add(tab, text='Настройки')
+        canvas_ = tk.Frame(tab, bg=BG)
+        canvas_.pack(fill='both', expand=True, padx=6, pady=4)
+        for title, items in SETTINGS:
+            tk.Label(canvas_, text=title, bg=BG, fg=ACC, anchor='w', font=('Segoe UI', 10, 'bold')
+                     ).pack(fill='x', pady=(8, 0))
+            for key, text, hint in items:
+                default = E_DEFAULTS.get(key, True)
+                v = self.opt_vars[key] = tk.BooleanVar(value=self.cfg.get(key, default))
+                row = tk.Frame(canvas_, bg=BG)
+                row.pack(fill='x')
+                tk.Checkbutton(row, text=text, variable=v, bg=BG, fg=FG, selectcolor=BG, activebackground=BG,
+                               anchor='w', command=self.toggle_esp).pack(side='left')
+                if hint:
+                    tk.Label(row, text=hint, bg=BG, fg=DIM, anchor='w').pack(side='left', padx=4)
+        bar = tk.Frame(canvas_, bg=BG)
+        bar.pack(fill='x', pady=(12, 0))
+        tk.Button(bar, text='Всё включить', bg='#2a2a32', fg=FG, relief='flat', activebackground='#3a3a48',
+                  command=lambda: self.set_all(True)).pack(side='left')
+        tk.Button(bar, text='По умолчанию', bg='#2a2a32', fg=FG, relief='flat', activebackground='#3a3a48',
+                  command=lambda: self.set_all(None)).pack(side='left', padx=6)
+        tk.Label(canvas_, text='F7 в игре прячет и показывает оверлей. F8 ставит отметку в записи.\n'
+                               'Помощник только читает память игры и ничего в ней не меняет.',
+                 bg=BG, fg=DIM, anchor='w', justify='left').pack(fill='x', pady=(12, 0))
+        self.toggle_esp(save=False)
+
+    def set_all(self, value):
+        for k, v in self.opt_vars.items():
+            v.set(E_DEFAULTS.get(k, True) if value is None else (value if k != 'detail' else v.get()))
+        self.toggle_esp()
+
+    def options(self):
+        return {k: v.get() for k, v in self.opt_vars.items()}
+
+    def toggle_esp(self, save=True):
+        opts = self.options()
+        if self.esp:
+            self.esp.enabled = self.esp_on.get()
+            self.esp.detail = opts.get('detail', False)
+            self.esp.opts.update(opts)
+        if save:
+            save_overlay_cfg(dict(opts, overlay=self.esp_on.get()))
+
+    # ---------------------------------------------------------------- live memory
+    def poll_live(self):
+        """Read the running game (read-only). Returns True if live data was used this tick."""
+        now = time.time()
+        if self.live is None:
+            if now - self.live_retry < 5:
+                return False
+            self.live_retry = now
+            try:
+                self.live = L.Live()
+                self.live.attach()
+            except Exception:
+                self.live = None
+                return False
+        try:
+            st = self.live.read()
+        except Exception:
+            self.live = None
+            return False
+        self.log(st)
+        self.feed_journal(st)
+        if not st.get('started') and not st.get('in_level'):
+            self.status.config(text='Игра найдена, забег не идёт', fg=DIM)
+            return False      # fall back to the save file view (shop planning in menus)
+        ids = [B.norm_id(i) for i in (st.get('items') or []) if i]
+        ctx = dict(gold=st.get('gold', 0), marks=st.get('marks', 0) or 0, level=st.get('level', 0) or 0,
+                   stage=st.get('stage', 0) or 0, hp=st.get('hp', 0), teeth=st.get('teeth', 0) or 0,
+                   started=True, visited=self.ctx.get('visited', []))
+        key = (tuple(ids), ctx['stage'], int(ctx['gold'] // 50), ctx['marks'])
+        if key != self.live_key:
+            self.ids, self.ctx, self.live_key = ids, ctx, key
+            self.mtime = now
+            self.render()
+            self.status.config(text='ПАМЯТЬ ИГРЫ · стадия %d · золото %d · метки %d · ОЗ %.0f' % (
+                ctx['stage'] + 1, ctx['gold'], ctx['marks'], ctx['hp']), fg=GOOD)
+        self.render_choice(st)
+        return True
+
+    def feed_journal(self, st):
+        if not self.journal or not self.options().get('journal', True):
+            return
+        extra = {}
+        if self.esp is not None:
+            extra['boss_name'] = getattr(self.esp, 'boss_name', None)
+            rec = getattr(self.esp, 'rec', None)
+            if rec is not None and rec.active and rec.dir:
+                extra['rec'] = os.path.basename(rec.dir)
+        try:
+            self.journal.feed(st, extra)
+        except Exception as ex:
+            print('journal:', ex)
+
+    def log(self, st):
+        key = {k: v for k, v in st.items() if k not in ('t', 'distance', 'hp', 'gold')}
+        if key == self.log_last:
+            return
+        self.log_last = key
+        try:
+            if self.log_path is None:
+                d = os.path.join(B.ROOT, 'logs')
+                os.makedirs(d, exist_ok=True)
+                self.log_path = os.path.join(d, time.strftime('helper_%Y%m%d_%H%M%S.jsonl'))
+            with open(self.log_path, 'a', encoding='utf-8') as f:
+                f.write(json.dumps(st, ensure_ascii=False) + '\n')
+        except Exception:
+            pass
+
+    def render_choice(self, st):
+        opts, title = None, None
+        rc = st.get('rune_choice') or {}
+        if rc.get('items') and rc.get('can_choose') and not rc.get('picked'):
+            opts = [B.norm_id(i) for i in rc['items'] if i]
+            title = 'Выбор постоянной руны (руны этажа уже сброшены)'
+        else:
+            # only gates AHEAD of the player: pooled gates keep stale items with segment 0
+            seg = st.get('segment') or 0
+            gates = [x for x in (st.get('gates') or []) if not x.get('entered') and (x.get('left') or x.get('right'))
+                     and (x.get('segment') or 0) > seg]
+            if gates:
+                gate = min(gates, key=lambda x: x.get('segment') or 0)
+                opts = [B.norm_id(gate.get('left')), B.norm_id(gate.get('right'))]
+                title = 'Ворота %d: левые / правые' % gate.get('segment', 0)
+        sig = (title, tuple(opts or ()), tuple(self.ids), self.ctx.get('stage'))
+        if sig == self.choice_sig:
+            return
+        self.choice_sig = sig
+        for w in self.choice_rows.winfo_children():
+            w.destroy()
+        if not opts:
+            self.choice_title.config(text='Выбор: ждём ворота или руны', fg=DIM)
+            return
+        ctx = dict(self.ctx)
+        if title.startswith('Выбор постоянной'):
+            ctx['stage'] = (ctx.get('stage') or 0) + 1      # the rune is for the NEXT floor
+        if title.startswith('Ворота'):
+            # gems stay for the whole run, gate runes only until the boss
+            rows = B.gate_choice(self.cat, self.ids, ctx, [o for o in opts if o], segment=st.get('segment') or 0)
+            for r in rows:
+                if r.get('value') is not None:
+                    r['delta'] = r['value']
+                    r['reasons'] = list(r.get('reasons') or []) + [r.get('horizon', '')]
+        else:
+            rows = B.choose(self.cat, self.ids, ctx, [o for o in opts if o])
+        self.choice_title.config(text=title, fg=ACC)
+        side = {}
+        if title.startswith('Ворота') and opts[0] != opts[1]:
+            side = {opts[0]: '◀ ЛЕВЫЕ', opts[1]: 'ПРАВЫЕ ▶'}
+        for n, r in enumerate(rows):
+            best = n == 0 and r['delta'] is not None and len(rows) > 1
+            fg = GOOD if best else FG
+            head = '%s%s  %s' % ('★ ' if best else '   ', side.get(r['id'], ''), r['name'])
+            delta = '' if r['delta'] is None else '  %+.0f' % r['delta']
+            tk.Label(self.choice_rows, text=head + delta, bg='#202028', fg=fg, anchor='w',
+                     font=('Segoe UI', 11, 'bold' if best else 'normal')).pack(fill='x')
+            detail = ', '.join(r['bonuses'])
+            if r.get('stats'):
+                detail += '  →  ' + r['stats']
+            if r['reasons']:
+                detail += '  (' + '; '.join(r['reasons']) + ')'
+            tk.Label(self.choice_rows, text='      ' + detail, bg='#202028', fg=DIM, anchor='w', justify='left',
+                     wraplength=520).pack(fill='x')
+
+    # ---------------------------------------------------------------- run journal
+    def render_journal(self, force=False):
+        j = self.journal
+        if not j:
+            return
+        now = time.time()
+        if not force and (j.changed == self.journal_seen or now - self.j_render_t < 3):
+            return
+        self.journal_seen, self.j_render_t = j.changed, now
+        sel = self.j_tree.selection()
+        sel_id = self.j_runs[sel[0]]['id'] if sel and sel[0] in self.j_runs else None
+        self.j_rendering = True
+        self.j_tree.delete(*self.j_tree.get_children())
+        self.j_runs = {}
+        runs = j.all_runs(tests=self.j_tests.get())
+        best = max((r for r in runs if r['result'] != 'active'), key=RL.progress, default=None)
+        for r in reversed(runs):
+            tag = 'active' if r['result'] == 'active' else 'test' if r.get('tests') else 'best' if r is best else ''
+            res = RL.RESULT_RU.get(r['result'], r['result']) + (' (тест)' if r.get('tests') else '')
+            iid = self.j_tree.insert('', 'end', text=time.strftime('%d.%m %H:%M', time.localtime(r['t0'])),
+                                     tags=(tag,), values=(
+                res, RL.where_text(r), '%d' % (r.get('play_s', 0) // 60), len(r.get('bosses', [])),
+                ', '.join(self.cat.name(i) for i in RL.runes_of(self.cat, r))))
+            self.j_runs[iid] = r
+            if r['id'] == sel_id and self.j_view == sel_id:
+                self.j_tree.selection_set(iid)
+        self.j_rendering = False
+        if self.j_view == 'analysis':
+            self.show_analysis()
+        else:
+            self.show_run()
+
+    def show_analysis(self):
+        self.j_view = 'analysis'
+        T = self.j_text
+        T.config(state='normal')
+        T.delete('1.0', 'end')
+        w = RL.what_works(self.cat, self.journal.all_runs(tests=self.j_tests.get()))
+        T.insert('end', 'Забегов %d, встреч с боссом %d. ' % (w['n'], w['fights']), 'h')
+        T.insert('end', 'Сравнение идёт по моменту встречи с боссом: что было в сборке, когда он появился, '
+                        'и прошёл ли забег дальше.\n', 'dim')
+        if w.get('best'):
+            b = w['best']
+            T.insert('end', 'Лучший: %s, %s, руны: %s\n' % (
+                time.strftime('%d.%m', time.localtime(b['t0'])), RL.where_text(b),
+                ', '.join(self.cat.name(i) for i in RL.runes_of(self.cat, b)) or '—'), 'good')
+        if w['stages']:
+            T.insert('end', '\nБоссы\n', 'h')
+            for stg, won, n in w['stages']:
+                T.insert('end', '  этаж %d: прошли %d из %d\n' % (stg + 1, won, n), 'good' if won * 2 >= n else 'bad')
+        if w['rows']:
+            T.insert('end', '\nРуны и тринкеты у босса (от 2 встреч)\n', 'h')
+            for x in w['rows']:
+                tag = 'good' if x['edge'] >= 0.1 else 'bad' if x['edge'] <= -0.1 else 'info'
+                T.insert('end', '  %s %s: %d из %d, %+.0f%% к обычному\n' % (
+                    '✔' if tag == 'good' else '✖' if tag == 'bad' else '•', x['name'], x['won'], x['n'],
+                    100 * x['edge']), tag)
+            if w['fights'] < 20:
+                T.insert('end', '  Встреч пока мало: это подсказка, а не вывод.\n', 'dim')
+        for stg, mix in w['gems']:
+            T.insert('end', '\nКамни у босса этажа %d: прошли / не прошли (в среднем)\n' % (stg + 1), 'h')
+            for g, ru in RL.GEM_RU.items():
+                a, b = mix[True][g], mix[False][g]
+                if a or b:
+                    T.insert('end', '  %s: %.0f / %.0f\n' % (ru, a, b),
+                             'good' if a > b * 1.2 + 1 else 'bad' if b > a * 1.2 + 1 else 'info')
+        if w['where']:
+            T.insert('end', '\nГде умирали: ', 'h')
+            T.insert('end', ', '.join('%s ×%d' % kv for kv in w['where'].most_common()) + '\n', 'info')
+        if w['killers']:
+            T.insert('end', 'Кто убивал: ', 'h')
+            T.insert('end', ', '.join('%s ×%d' % kv for kv in w['killers'].most_common()) + '\n', 'info')
+        T.config(state='disabled')
+
+    def show_run(self, _e=None):
+        if getattr(self, 'j_rendering', False):
+            return
+        sel = self.j_tree.selection()
+        if not sel or sel[0] not in self.j_runs:
+            return
+        r = self.j_runs[sel[0]]
+        self.j_view = r['id']
+        cat = self.cat
+        T = self.j_text
+        T.config(state='normal')
+        T.delete('1.0', 'end')
+        T.insert('end', '%s · %s · %s\n' % (time.strftime('%d.%m.%Y %H:%M', time.localtime(r['t0'])),
+                                          RL.RESULT_RU.get(r['result'], r['result']), RL.where_text(r)), 'h')
+        T.insert('end', 'В игре %d мин · золото до %d · ОЗ до %.0f%s\n' % (
+            r.get('play_s', 0) // 60, r.get('gold_max', 0), r.get('hp_max', 0),
+            ' · убил: %s' % r['killer'] if r.get('killer') else ''), 'info')
+        for f in r.get('fights', []):
+            name = next((b['name'] for b in r.get('bosses', []) if b['stage'] == f['stage'] and b.get('name')), None)
+            T.insert('end', '  босс этажа %d%s: %s\n' % (f['stage'] + 1, ' (%s)' % name if name else '',
+                                                         'пройден' if f['won'] else 'не пройден'),
+                     'good' if f['won'] else 'bad')
+        if r.get('tests'):
+            T.insert('end', 'Тестовый забег: в анализ не входит.\n', 'dim')
+        cnt = Counter(RL.build_items(cat, r))
+        for typ in ('rune', 'trinket', 'gem'):
+            group = sorted(((i, n) for i, n in cnt.items() if cat.items.get(i, {}).get('typeName') == typ),
+                           key=lambda x: -x[1])
+            if group:
+                T.insert('end', '\n%s (%d)\n' % (TYPE_RU[typ], sum(n for _, n in group)), 'h')
+                T.insert('end', '  ' + ', '.join(cat.name(i) + (' ×%d' % n if n > 1 else '') for i, n in group)
+                         + '\n', 'info')
+        if r.get('recs'):
+            T.insert('end', '\nЗаписи: ' + ', '.join(r['recs']) + '\n', 'dim')
+        T.config(state='disabled')
+
+    def current_city(self):
+        v = self.city.get()
+        for c, ru in B.CITY_RU.items():
+            if ru == v:
+                return c
+        return B.guess_city(self.ctx) or 'rome'
+
+    # ---------------------------------------------------------------- render
+    def render(self):
+        cat, ids, ctx = self.cat, self.ids, self.ctx
+        when = 'демо' if self.demo else time.strftime('%H:%M:%S', time.localtime(self.mtime or 0))
+        if not ctx.get('started') and not ids:
+            self.status.config(text='Забег не идёт (сохранение %s). Показан пустой билд.' % when, fg=DIM)
+        else:
+            self.status.config(text='Уровень %d · золото %d · метки %d · сохранение %s' % (
+                ctx.get('level', 0) + 1, ctx.get('gold', 0), ctx.get('marks', 0), when), fg=FG)
+        sc, s = B.score(cat, ids, ctx)
+        self.summary.config(text=(
+            'Урон %d (×%.2f)  выстр/с %.1f  пуль %d  пушки %.0f  пробит. %+d\n'
+            'ОЗ %.0f  реген %.1f  броня %d  скорость %.2f\n'
+            'Вес %+.0f%% → скорострельность ÷%.2f\n'
+            'Этаж %d: враги ~%d ОЗ · пуль на убийство %.1f · убийств/с %.2f · телом %.0f/мин\n'
+            '%s') % (
+            s['damage'], s['mult'], s['rate'], s['shots'], s['cannons'], s['S']['pierce'],
+            s['hp'], s['regen'], s['armor'], s['speed'],
+            s['weight'], s['wdiv'], (ctx.get('stage') or 0) + 1, s['ehp'], s['bullets_per_kill'], s['kills'],
+            s['body'], B.need_text(cat, ids, ctx)))
+        # build
+        self.build_tree.delete(*self.build_tree.get_children())
+        cnt = Counter(ids)
+        for typ in ('rune', 'trinket', 'gem'):
+            group = [(i, n) for i, n in cnt.items() if cat.items.get(i, {}).get('typeName') == typ]
+            if not group:
+                continue
+            g = self.build_tree.insert('', 'end', text='%s (%d)' % (TYPE_RU[typ], sum(n for _, n in group)),
+                                       open=True)
+            for i, n in sorted(group, key=lambda x: cat.name(x[0])):
+                bon = ', '.join(cat.bonus_text(b) for b in cat.items[i]['bonuses'])
+                self.build_tree.insert(g, 'end', text=cat.name(i), values=(n, bon))
+        unknown = [i for i in cnt if i not in cat.items]
+        if unknown:
+            self.build_tree.insert('', 'end', text='Неизвестно: ' + ', '.join(unknown))
+        # synergies
+        self.syn_text.config(state='normal')
+        self.syn_text.delete('1.0', 'end')
+        lines = B.synergies(cat, ids)
+        if not lines:
+            self.syn_text.insert('end', 'Пока нечего показать: соберите хотя бы пару предметов.\n', 'info')
+        icon = {'good': '✔ ', 'bad': '✖ ', 'tip': '➜ ', 'info': '• '}
+        for kind in ('good', 'bad', 'tip', 'info'):
+            for k, line in lines:
+                if k == kind:
+                    self.syn_text.insert('end', icon[k] + line + '\n', k)
+        self.syn_text.config(state='disabled')
+        # shop
+        city = self.current_city()
+        rows = B.rank_shop(cat, ids, ctx, B.shop_items(cat, city))
+        self.shop_tree.heading('#0', text='Предмет (%s)' % B.CITY_RU.get(city, city))
+        self.shop_tree.delete(*self.shop_tree.get_children())
+        self.rows = {}
+        rank = 0
+        for r in rows:
+            if self.only_afford.get() and not r['affordable']:
+                continue
+            tag = 'neg' if r['delta'] < 0 else ('top' if rank < 3 and r['affordable'] else '')
+            if not r['affordable']:
+                tag = 'poor'
+            name = r['name'] + ('  ★' if r['rare'] else '') + ('  (куплено раньше)' if self.purchased.get(r['id']) else '')
+            cur = 'м' if r['currency'] == 'marks' else 'з'
+            iid = self.shop_tree.insert('', 'end', text=name, tags=(tag,), values=(
+                '%d %s' % (r['price'], cur), '%+.0f' % r['delta'], '%+.1f' % (r['per1000'] or 0)))
+            self.rows[iid] = r
+            if r['affordable'] and r['delta'] > 0:
+                rank += 1
+
+    def show_offer(self, _e=None):
+        sel = self.shop_tree.selection()
+        if not sel or sel[0] not in self.rows:
+            return
+        r = self.rows[sel[0]]
+        txt = '%s — %s\nБонусы: %s' % (r['name'], 'по карману' if r['affordable'] else 'не хватает',
+                                         ', '.join(r['bonuses']) or '—')
+        if r['reasons']:
+            txt += '\nПочему: ' + '; '.join(r['reasons'])
+        self.offer_info.config(text=txt, fg=FG)
+
+
+def main():
+    # log every kind of crash: Python errors in callbacks/threads and hard native crashes
+    import faulthandler
+    import threading
+    import traceback
+    d = os.path.join(B.ROOT, 'logs')
+    os.makedirs(d, exist_ok=True)
+    crash = open(os.path.join(d, 'helper_crash.txt'), 'a', encoding='utf-8')
+    crash.write('\n=== start %s\n' % time.strftime('%Y-%m-%d %H:%M:%S'))
+    crash.flush()
+    faulthandler.enable(crash)
+
+    def log_exc(*a):
+        crash.write(time.strftime('%H:%M:%S ') + ''.join(traceback.format_exception(*a)) + '\n')
+        crash.flush()
+    sys.excepthook = log_exc
+    threading.excepthook = lambda args: log_exc(args.exc_type, args.exc_value, args.exc_traceback)
+    tk.Tk.report_callback_exception = lambda self, *a: log_exc(*a)
+    try:
+        # the game was patched? rebuild catalog / metadata / address cache before reading memory
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            import update_data
+            if update_data.outdated():
+                splash = tk.Toplevel(root)
+                splash.title('KORRIDOR Helper')
+                splash.configure(bg=BG)
+                splash.attributes('-topmost', True)
+                tk.Label(splash, text='Готовлю данные из файлов игры (около минуты).\n'
+                                      'Это нужно при первом запуске и после обновлений KORRIDOR.',
+                         bg=BG, fg=FG, padx=24, pady=18, justify='left').pack()
+                splash.update()
+                crash.write('game updated: rebuilding data...\n')
+                crash.flush()
+                update_data.rebuild()
+                crash.write('rebuilt data for a new game version\n')
+                try:
+                    import selfcheck
+                    res = selfcheck.run()
+                    selfcheck.save(res)
+                    STARTUP_NOTICE[:] = list(selfcheck.summary(res))
+                    crash.write('selfcheck: %d errors, %d warnings\n' % (len(res['errors']), len(res['warns'])))
+                except Exception as ex:
+                    crash.write('selfcheck failed: %s\n' % ex)
+        except Exception as ex:
+            crash.write('update check failed: %s\n' % ex)
+        crash.flush()
+        for w in root.winfo_children():
+            w.destroy()                              # the splash
+        if not os.path.exists(os.path.join(B.ROOT, 'data', 'catalog.json')):
+            from tkinter import messagebox
+            messagebox.showerror('KORRIDOR Helper', 'Не нашёл игру KORRIDOR и не смог подготовить данные.\n\n'
+                                 'Запустите игру и откройте помощник снова или впишите путь к папке игры '
+                                 '(где лежит GameAssembly.dll) в config\\game_path.txt.\n\n'
+                                 'Подробности: logs\\helper_crash.txt')
+            return
+        root.deiconify()
+        App(root, demo='--demo' in sys.argv)
+        root.lift()
+        root.focus_force()
+        root.mainloop()
+    except Exception:
+        # pythonw has no console: keep the error where the user (and we) can find it
+        import traceback
+        d = os.path.join(B.ROOT, 'logs')
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, 'helper_error.txt'), 'a', encoding='utf-8') as f:
+            f.write(time.strftime('%Y-%m-%d %H:%M:%S\n') + traceback.format_exc() + '\n')
+        raise
+
+
+if __name__ == '__main__':
+    main()

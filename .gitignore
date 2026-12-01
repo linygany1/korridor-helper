@@ -1,0 +1,14 @@
+# personal / generated on each machine
+recordings/
+logs/
+runs/
+dist/
+config/overlay.json
+config/game_path.txt
+config/*.bak
+__pycache__/
+*.pyc
+
+# extracted from the game on the player's machine (not ours to redistribute)
+data/
+dump/
