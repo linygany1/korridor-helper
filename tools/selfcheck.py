@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import ROOT  # noqa: E402
 TOOLS = os.path.join(ROOT, 'tools')
 sys.path.insert(0, TOOLS)
+from i18n import T as _T  # noqa: E402
 
 FIELD_RE = [re.compile(r"\b(?:num|ptr|off|static|fields)\(\s*[^,()]*,?\s*'(\w+)',\s*'(\w+)'"),
             re.compile(r"\b(?:off|static)\(\s*'(\w+)',\s*'(\w+)'")]
@@ -101,29 +102,29 @@ def run(live=False):
     try:
         cat = B.Catalog()
     except Exception as ex:
-        return dict(errors=['каталог не читается: %s' % ex], warns=[], notes=[])
+        return dict(errors=[_T('каталог не читается: %s') % ex], warns=[], notes=[])
     # 1. fields
     try:
         types = metadata_fields()
         missing = sorted('%s.%s' % p for p in used_fields() if p[0] in types and not has_field(types, *p))
         gone = sorted({p[0] for p in used_fields() if p[0] not in types and not p[0].startswith(('List', 'System'))})
         if missing:
-            errors.append('в игре больше нет полей: ' + ', '.join(missing))
+            errors.append(_T('в игре больше нет полей: ') + ', '.join(missing))
         if gone:
-            warns.append('классы не найдены в метаданных (может быть Unity/не Assembly-CSharp): ' + ', '.join(gone))
+            warns.append(_T('классы не найдены в метаданных (может быть Unity/не Assembly-CSharp): ') + ', '.join(gone))
     except FileNotFoundError:
-        warns.append('нет dump/types.json: проверка полей пропущена (запустите update_data.py --force)')
+        warns.append(_T('нет dump/types.json: проверка полей пропущена (запустите update_data.py --force)'))
     # 2. catalog sanity
     if len(cat.items) < 100:
-        errors.append('в каталоге мало предметов: %d' % len(cat.items))
+        errors.append(_T('в каталоге мало предметов: %d') % len(cat.items))
     bad = [i for i, it in cat.items.items() if it['price'] < 0 or it['price'] > 1e6]
     if bad:
-        errors.append('странные цены: %s' % ', '.join(bad[:8]))
+        errors.append(_T('странные цены: %s') % ', '.join(bad[:8]))
     if len(cat.shops) < 5:
-        warns.append('магазинов в каталоге: %d' % len(cat.shops))
+        warns.append(_T('магазинов в каталоге: %d') % len(cat.shops))
     cata = cat.catacombs or {}
     if not cata.get('doors') or not cata.get('starts'):
-        warns.append('карта катакомб не извлеклась: маршрут не будет работать')
+        warns.append(_T('карта катакомб не извлеклась: маршрут не будет работать'))
     # 3. changes against the previous catalog
     prev_p = os.path.join(ROOT, 'data', 'catalog_prev.json')
     if os.path.exists(prev_p):
@@ -136,13 +137,13 @@ def run(live=False):
                              if (cur[k]['price'], cur[k]['bonuses'], cur[k]['currency']) !=
                              (prev[k]['price'], prev[k]['bonuses'], prev[k]['currency']))
             if added:
-                notes.append('новые предметы: ' + ', '.join(cat.name(i) for i in added))
+                notes.append(_T('новые предметы: ') + ', '.join(cat.name(i) for i in added))
             if removed:
-                notes.append('убраны предметы: ' + ', '.join(removed))
+                notes.append(_T('убраны предметы: ') + ', '.join(removed))
             if changed:
-                notes.append('изменены (цена/бонусы): ' + ', '.join(cat.name(i) for i in changed))
+                notes.append(_T('изменены (цена/бонусы): ') + ', '.join(cat.name(i) for i in changed))
         except Exception as ex:
-            warns.append('сравнение с прошлым каталогом не удалось: %s' % ex)
+            warns.append(_T('сравнение с прошлым каталогом не удалось: %s') % ex)
     # 4. new mechanics without a model
     known = known_bonus_types(cat)
     used = {}
@@ -151,14 +152,14 @@ def run(live=False):
             used.setdefault(b['type'], []).append(i)
     unknown = {t: ids for t, ids in used.items() if t not in known and not str(t).isdigit()}
     if unknown:
-        warns.append('бонусы без оценки (помощник считает их нулём): ' + '; '.join(
+        warns.append(_T('бонусы без оценки (помощник считает их нулём): ') + '; '.join(
             '%s (%s)' % (t, ', '.join(cat.name(i) for i in ids[:3])) for t, ids in sorted(unknown.items())))
     abilities = set(cat.enums.get('BossAbility', {}).values())
     handled = {'none', 'hughCloseWalls', 'joanVomit'} | set(BS.ZONES) | {BS.ability_key(a) for a in abilities
                                                                           if BS.ability_key(a) in BS.DAMAGE}
     new_ab = sorted(a for a in abilities if a not in handled and BS.ability_key(a) not in handled)
     if new_ab:
-        warns.append('атаки боссов без предупреждения: ' + ', '.join(new_ab))
+        warns.append(_T('атаки боссов без предупреждения: ') + ', '.join(new_ab))
     # 5. the running game
     if live:
         try:
@@ -167,30 +168,30 @@ def run(live=False):
             lv.attach()
             st = lv.read()
             if st.get('started') is None:
-                errors.append('игра запущена, но сохранение в памяти не читается (Data.saveFile)')
+                errors.append(_T('игра запущена, но сохранение в памяти не читается (Data.saveFile)'))
             else:
-                notes.append('память игры читается: забег %s' % ('идёт' if st.get('started') else 'не идёт'))
+                notes.append(_T('память игры читается: забег %s') % (_T('идёт') if st.get('started') else _T('не идёт')))
             if st.get('in_level') and st.get('state') is None:
-                errors.append('уровень идёт, но MainManager не читается')
+                errors.append(_T('уровень идёт, но MainManager не читается'))
         except Exception as ex:
-            notes.append('игра не запущена: живая проверка пропущена (%s)' % str(ex)[:60])
+            notes.append(_T('игра не запущена: живая проверка пропущена (%s)') % str(ex)[:60])
     return dict(errors=errors, warns=warns, notes=notes)
 
 
 def report(res):
     lines = []
-    for k, title in (('errors', 'ОШИБКИ'), ('warns', 'Предупреждения'), ('notes', 'Изменения')):
+    for k, title in (('errors', _T('ОШИБКИ')), ('warns', _T('Предупреждения')), ('notes', _T('Изменения'))):
         if res[k]:
             lines.append(title + ':')
             lines += ['  - ' + x for x in res[k]]
-    return '\n'.join(lines) or 'Всё в порядке.'
+    return '\n'.join(lines) or _T('Всё в порядке.')
 
 
 def summary(res):
     if res['errors']:
-        return 'после обновления игры есть ошибки: подробности в logs\\selfcheck.txt', 'bad'
+        return _T('после обновления игры есть ошибки: подробности в logs\\selfcheck.txt'), 'bad'
     if res['warns']:
-        return 'игра обновилась: есть новое без оценки (logs\\selfcheck.txt)', 'warn'
+        return _T('игра обновилась: есть новое без оценки (logs\\selfcheck.txt)'), 'warn'
     return None, 'ok'
 
 

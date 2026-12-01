@@ -14,7 +14,7 @@ It also keeps a journal of your runs.
 
 **The helper only reads** the game's memory and files. It never changes anything in the game or in your save.
 
-The helper's interface is in Russian for now.
+The interface is in English by default; Russian is one click away in the Settings tab.
 
 ## How much to trust it
 
@@ -58,7 +58,7 @@ If the game runs as administrator, run the helper as administrator too.
 
 ## Updates
 
-* **The helper**: on start it checks GitHub for a newer version. If there is one, a line at the top says "Доступна версия X" (version X available). Click it: the helper shows what is new, downloads and verifies the update, and restarts. Your settings, journal and recordings are kept. You can turn the check off in the Settings tab. The helper only contacts GitHub and sends nothing about you.
+* **The helper**: on start it checks GitHub for a newer version. If there is one, a line at the top says "Version X is available". Click it: the helper shows what is new, downloads and verifies the update, and restarts. Your settings, journal and recordings are kept. You can turn the check off in the Settings tab. The helper only contacts GitHub and sends nothing about you.
 * **The game**: after a KORRIDOR update the helper re-extracts its data and checks itself. If the game gained something the helper cannot rate yet (new bonuses, new boss attacks), a warning appears at the top with details in `logs\selfcheck.txt`.
 
 ## Keys in game
@@ -74,8 +74,8 @@ If the game runs as administrator, run the helper as administrator too.
 * **Choice**: gates and runes with a rating and how your stats would change. The best option is marked ★.
 * **Shop**: the city's items sorted by value per 1000 gold. Holy and blood bonuses are rated zero when your build has no holy or blood effect.
 * **Build** and **Synergies**: what you have and what works with what.
-* **Journal**: all runs. "Что работает" (what works) shows which runes and trinkets got past bosses more often.
-* **Settings**: turn every overlay feature on or off (see below). Your choice is remembered.
+* **Journal**: all runs. "What works" shows which runes and trinkets got past bosses more often.
+* **Settings**: the interface language (English / Русский) and every overlay feature on or off (see below). Your choice is remembered.
 
 ## The in-game overlay
 
@@ -83,7 +83,7 @@ Each part can be switched off in the Settings tab:
 
 | Setting | What it shows |
 |---|---|
-| Where to stand | green frame on the floor; "УЙДИ" (move) when your current lane is deadly |
+| Where to stand | green frame on the floor; "MOVE" when your current lane is deadly |
 | Key targets | frames on priests (with the gem they drop), golden imps and mark imps |
 | Rays to targets | a line from the hero to each key target, with its lane and distance |
 | Lanes | the six lanes on the floor, your lane highlighted, a ring under the hero |
@@ -112,8 +112,8 @@ The overlay hides while the game is paused.
 
 ## Troubleshooting
 
-* **The window opens but says the run is not going ("забег не идёт") while you are in a level**: the game was updated. Close the helper and start it again, it will rebuild its data. Details in `logs\helper_crash.txt`.
-* **No overlay**: the game must be windowed and in focus. Check the "оверлей в игре (F7)" box and `logs\overlay_errors.txt`.
+* **The window opens but says "no run in progress" while you are in a level**: the game was updated. Close the helper and start it again, it will rebuild its data. Details in `logs\helper_crash.txt`.
+* **No overlay**: the game must be windowed and in focus. Check the "in-game overlay (F7)" box and `logs\overlay_errors.txt`.
 * **The game was not found**: put the path to its folder into `config\game_path.txt`.
 * **Something else**: run `KORRIDOR Helper.exe --selftest`. It checks the helper's parts and writes the result to
   `logs\selftest.txt`; send that file together with the `logs` folder.

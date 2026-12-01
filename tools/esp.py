@@ -23,11 +23,12 @@ import overlay as O  # noqa: E402
 import recorder as RC  # noqa: E402
 import sim as SIM  # noqa: E402
 import unitynative as U  # noqa: E402
+from i18n import T as _T  # noqa: E402
 
 CAM_FOV_OFF = 0x170                 # native Camera fieldOfView (Unity 6000.2, checked against screenshots)
 LANES = [-2.92, -1.75, -0.58, 0.58, 1.75, 2.92]
 # values of key targets (priests: see priest_value - a permanent stat gem outranks a pack of marks)
-SPECIAL = {'GoldenImp': ('ЗОЛОТО', '#ffd84a', 3.0), 'MarkImp': ('МЕТКА +ОЗ', '#7fe3ff', 3.0)}
+SPECIAL = {'GoldenImp': (_T('ЗОЛОТО'), '#ffd84a', 3.0), 'MarkImp': (_T('МЕТКА +ОЗ'), '#7fe3ff', 3.0)}
 KILL_VALUE = {'Priest': 2.0, 'Priest_Monk': 2.0, 'Priest_Preacher': 2.0, 'Priest_Teleport': 2.0}
 BOSS_HIT = 0.3                      # boss strike damage as a share of max HP (estimate; it hurts, it does not one-shot)
 TROLL_RADIUS = 3.0                  # TrollExplosion.range is 2.0-4.5 depending on the troll (approximate)
@@ -37,16 +38,16 @@ GREEN, RED, YEL, WHITE, DIM, CYAN = '#7bd88f', '#ff5c5c', '#ffcc66', '#f0f0f0', 
 DEFAULT_OPTS = dict(detail=False, lanes=True, rays=True, advice=True, targets=True, hazards=True, boss=True,
                     gates=True, epiphany=True, runes=False, shop=True, route=True, secrets=True, record=True, journal=True, update=True)
 HOTKEY_VK = 0x76                    # F7: show / hide the overlay in game
-CUP_RU = {0: 'урон', 1: 'скорострельность', 2: 'реген', 3: 'броня', 4: 'священный'}
-SECRET_CLASSES = {'CatacombsSecretTrivia': ('тайна', '#ff9cf0'), 'CatacombsUniqueObject': ('предмет', '#ffd84a'),
-                  'CatacombsTreasureSpot': ('клад', '#7bd88f'), 'CatacombsPathUnlocker': ('рычаг', '#7fe3ff'),
-                  'CatacombsDoor': ('дверь', '#ff9f43')}
-TREASURE_RU = {0: 'пусто', 1: 'камень урона', 2: 'камень скорострельности', 3: 'камень регена', 4: 'камень брони',
-               5: 'священный камень', 6: 'метка (+10 ОЗ)', 7: '+1 переброс', 8: 'страница лора', 9: 'золотой бонус'}
-UNIQUE_RU = {1: 'ключ: дверь Рим → Лион', 2: 'ключ: дверь Клермон → Париж', 3: 'ключ: дверь в Лиссабон',
-             4: 'огонь: сжигает дверь в Авиньон', 5: 'ключ: проход на Мальту', 6: 'ключ: дверь в Константинополь',
-             7: 'глаз', 8: 'чаша: +1 переброс на старте', 9: 'чаша: +1 переброс на старте',
-             10: 'чаша: +1 переброс на старте', 11: 'кровать: «ключ — во сне»', 12: 'водный путь'}
+CUP_RU = {0: _T('урон'), 1: _T('скорострельность'), 2: _T('реген'), 3: _T('броня'), 4: _T('священный')}
+SECRET_CLASSES = {'CatacombsSecretTrivia': (_T('тайна'), '#ff9cf0'), 'CatacombsUniqueObject': (_T('предмет'), '#ffd84a'),
+                  'CatacombsTreasureSpot': (_T('клад'), '#7bd88f'), 'CatacombsPathUnlocker': (_T('рычаг'), '#7fe3ff'),
+                  'CatacombsDoor': (_T('дверь'), '#ff9f43')}
+TREASURE_RU = {0: _T('пусто'), 1: _T('камень урона'), 2: _T('камень скорострельности'), 3: _T('камень регена'), 4: _T('камень брони'),
+               5: _T('священный камень'), 6: _T('метка (+10 ОЗ)'), 7: _T('+1 переброс'), 8: _T('страница лора'), 9: _T('золотой бонус')}
+UNIQUE_RU = {1: _T('ключ: дверь Рим → Лион'), 2: _T('ключ: дверь Клермон → Париж'), 3: _T('ключ: дверь в Лиссабон'),
+             4: _T('огонь: сжигает дверь в Авиньон'), 5: _T('ключ: проход на Мальту'), 6: _T('ключ: дверь в Константинополь'),
+             7: _T('глаз'), 8: _T('чаша: +1 переброс на старте'), 9: _T('чаша: +1 переброс на старте'),
+             10: _T('чаша: +1 переброс на старте'), 11: _T('кровать: «ключ — во сне»'), 12: _T('водный путь')}
 
 
 def _num_list(g, ptr, idx):
@@ -257,7 +258,7 @@ def _scene_read_hazards(self, pz):
                 out.append(dict(kind='zone', x0=pos[0] - half, x1=pos[0] + half,
                                 z0=pz - 2 if lane else pos[2] - half, z1=pz + 40 if lane else pos[2] + half,
                                 dps=dps if not hole else 100, start=max(0.0, tele),
-                                label='чёрная дыра' if hole else ('огонь по линии' if lane else 'огонь'),
+                                label=_T('чёрная дыра') if hole else (_T('огонь по линии') if lane else _T('огонь')),
                                 pos=pos, r=half))
             elif cls == 'FX_ArcherArrow':
                 at = (g.num(f, cls, 'strikeTime', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
@@ -265,7 +266,7 @@ def _scene_read_hazards(self, pz):
                 if at >= 0:
                     out.append(dict(kind='strike', x0=pos[0] - rng, x1=pos[0] + rng, z0=pz - 1, z1=pz + 1, at=at,
                                     damage=_num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
-                                    label='стрела', pos=pos, r=rng))
+                                    label=_T('стрела'), pos=pos, r=rng))
             else:
                 at = (g.num(f, cls, 'telegraphDuration', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
                 size = g.num(f, cls, 'size', 'f') or 1.0
@@ -274,7 +275,7 @@ def _scene_read_hazards(self, pz):
                     out.append(dict(kind='strike', x0=pos[0] - size / 2, x1=pos[0] + size / 2, z0=pos[2] - length / 2,
                                     z1=pos[2] + length / 2, at=at,
                                     damage=_num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
-                                    label='удар', pos=pos, r=size / 2))
+                                    label=_T('удар'), pos=pos, r=size / 2))
     except Exception:
         pass
     return out
@@ -374,9 +375,9 @@ def boss_events(info, px, horizon=6.0):
 def short_name(pat):
     ab = pat['ability']
     if ab.startswith(('philipstrike', 'tutorialstrike')):
-        return 'булава ' + {'left': 'слева', 'center': 'по центру', 'right': 'справа'}.get(ab.rsplit('_', 1)[-1], '')
+        return _T('булава ') + {'left': _T('слева'), 'center': _T('по центру'), 'right': _T('справа')}.get(ab.rsplit('_', 1)[-1], '')
     if ab == 'simonStrike':
-        return 'удар по твоей линии'
+        return _T('удар по твоей линии')
     if pat.get('fx') in BS.ZONES:
         return BS.ZONES[pat['fx']]['ru']
     if ab in BS.ZONES:
@@ -385,10 +386,10 @@ def short_name(pat):
 
 
 # boss spawns: short names, and speeds measured in recordings (relative to the player; walls barely move)
-SPAWN_RU = {'Philip Shield': 'щит', 'Grunt_Lance': 'копейщик', 'Troll_Buff': 'тролль', 'Troll_Sick': 'тролль',
-            'Troll_Sidewalk': 'тролль', 'Grunt_Eater': 'пожиратель', 'Abomination': 'мерзость',
-            'RollingJoan': 'шар Жанны', 'Cluny Wall': 'стена', 'Undertaker': 'могильщик', 'Grunt': 'громила',
-            'Grunt_FireCharge': 'огненный', 'Bernard Cross': 'крест'}
+SPAWN_RU = {'Philip Shield': _T('щит'), 'Grunt_Lance': _T('копейщик'), 'Troll_Buff': _T('тролль'), 'Troll_Sick': _T('тролль'),
+            'Troll_Sidewalk': _T('тролль'), 'Grunt_Eater': _T('пожиратель'), 'Abomination': _T('мерзость'),
+            'RollingJoan': _T('шар Жанны'), 'Cluny Wall': _T('стена'), 'Undertaker': _T('могильщик'), 'Grunt': _T('громила'),
+            'Grunt_FireCharge': _T('огненный'), 'Bernard Cross': _T('крест')}
 SPAWN_SPEED = {'Cluny Wall': 0.27, 'RollingJoan': 1.15, 'Undertaker': 2.8, 'Grunt_Lance': 4.8, 'Grunt_Eater': 5.6,
                'Philip Shield': 4.3}
 SPAWN_Z = -5.0                      # spawns appear 5 m in front of the boss (+ the pattern's zOffset), measured
@@ -414,7 +415,7 @@ def boss_sequence_text(info, horizon=6.0):
             break
         if pat['ability'] != 'none':
             side = pat['ability'].rsplit('_', 1)[-1] if pat['ability'].startswith('philipstrike') else ''
-            name = {'left': 'слева', 'center': 'центр', 'right': 'справа'}.get(side, BS.describe(pat))
+            name = {'left': _T('слева'), 'center': _T('центр'), 'right': _T('справа')}.get(side, BS.describe(pat))
             parts.append('%s %.1f' % (name, start))
     return ' → '.join(parts[:4])
 
@@ -487,7 +488,7 @@ class Esp:
             self.scene = None
             self.lv = L.Live()
             try:
-                self.ov.draw([('text', 300, 20, 'оверлей: %s' % ex, RED, 10)])
+                self.ov.draw([('text', 300, 20, _T('оверлей: %s') % ex, RED, 10)])
             except Exception:
                 pass
         self.root.after(50, self.tick)
@@ -584,7 +585,7 @@ class Esp:
         if bossinfo and self.detail and self.opt('boss'):
             shapes += self.boss_shapes(fr, bossinfo, danger, r[2], r[3])
         if self.rec.active:
-            shapes.append(('text', 70, 20, '● REC  F8 = отметка', RED, 10))
+            shapes.append(('text', 70, 20, _T('● REC  F8 = отметка'), RED, 10))
         self.ov.draw(shapes)
         lane_rows = [dict(loss=l.get('net', l['loss']), lethal=l['lethal']) for l in lanes]
         self.rec.frame(st_, fr, lane_rows, bossinfo, st, r,
@@ -664,7 +665,7 @@ class Esp:
                 sgn = 1 if e['pos'][0] > 0 else -1
                 x0, x1 = (edge, 9.0) if sgn > 0 else (-9.0, -edge)
                 out.append(dict(kind='zone', x0=x0, x1=x1, z0=pz - 2, z1=pz + 2, dps=max(hp_now, 1000), start=0,
-                                label='стена'))
+                                label=_T('стена')))
         return out
 
     def game_multipliers(self, st_):
@@ -820,9 +821,9 @@ class Esp:
                     if start > 4.0:
                         break
                     if pat['ability'] == 'joanVomit':
-                        hint = 'рвота через %.1f с — лужи появятся на случайных линиях' % start
+                        hint = _T('рвота через %.1f с — лужи появятся на случайных линиях') % start
                     elif pat['ability'] == 'hughCloseWalls':
-                        hint = 'стены начнут сжиматься через %.1f с — держись ближе к центру' % start
+                        hint = _T('стены начнут сжиматься через %.1f с — держись ближе к центру') % start
                     if hint:
                         break
                 if hint:
@@ -834,15 +835,15 @@ class Esp:
                 travel = SIM.REACTION + abs(best['x'] - px) / max(st.get('speed', 4.0), 1.0)
                 first = events[0]
                 if lane_of(best['x']) in first['lanes'] and first['at'] < travel + 0.2:
-                    after_txt = ' после удара'
+                    after_txt = _T(' после удара')
             if here['lethal']:
                 arrow = '◀◀' if best['x'] < px else '▶▶'
-                boss_cmd = ('%s УЙДИ %s%s' % (arrow, 'ВЛЕВО' if best['x'] < px else 'ВПРАВО', after_txt.upper()), RED)
+                boss_cmd = (_T('%s УЙДИ %s%s') % (arrow, _T('ВЛЕВО') if best['x'] < px else _T('ВПРАВО'), after_txt.upper()), RED)
             elif abs(best['x'] - px) > 0.35:
                 arrow = '◀' if best['x'] < px else '▶'
-                boss_cmd = ('%s сюда%s %s' % (arrow, after_txt, arrow), YEL)
+                boss_cmd = (_T('%s сюда%s %s') % (arrow, after_txt, arrow), YEL)
             else:
-                boss_cmd = ('✓ стой тут', GREEN)
+                boss_cmd = (_T('✓ стой тут'), GREEN)
             # upcoming shields: outline where they will come out, with seconds
             shown = set()
             for sp in sorted(fr.get('spawns', []), key=lambda s: s['t_spawn']):
@@ -863,12 +864,12 @@ class Esp:
                     a_, b_ = P((edge, 0, pz - 0.5)), P((edge, 0, pz + 9))
                     if a_ and b_:
                         out.append(('line', a_[0], a_[1], b_[0], b_[1], RED, 4))
-                        out.append(('text', b_[0], b_[1] - 14, 'стена', RED, 12))
+                        out.append(('text', b_[0], b_[1] - 14, _T('стена'), RED, 12))
         if boss_cmd and self.opt('advice'):
             out.append(('text', w / 2, h * 0.80, boss_cmd[0], boss_cmd[1], 24 if boss_cmd[1] == RED else 16))
         mult = getattr(self, 'mult', None)
         if mult and mult[2] > 0 and self.opt('epiphany'):
-            out.append(('text', w / 2, 100, 'ПРОЗРЕНИЕ: скорострельность ×%.1f ещё %.0f с' % (mult[3], mult[2]),
+            out.append(('text', w / 2, 100, _T('ПРОЗРЕНИЕ: скорострельность ×%.1f ещё %.0f с') % (mult[3], mult[2]),
                         '#ffd84a', 15))
         # key targets only
         for e in (fr['enemies'] if self.opt('targets') else []):
@@ -884,12 +885,12 @@ class Esp:
             if e['name'] in SPECIAL:
                 tag, col, _ = SPECIAL[e['name']]
             else:
-                tag, col = self.cat.name(e['item']) if e.get('item') else 'жрец', '#ffd84a'
+                tag, col = self.cat.name(e['item']) if e.get('item') else _T('жрец'), '#ffd84a'
             out.append(('rect', base[0] - ww, top[1] - 4, base[0] + ww, base[1] + 2, col, 2))
             out.append(('text', base[0], top[1] - 12, tag, col, 9))
         # hazards: outline only (fire on the floor; telegraphed strikes with seconds)
         for hz in (hazards if self.opt('hazards') else []):
-            if hz.get('ability') or hz.get('label') == 'стена':
+            if hz.get('ability') or hz.get('label') == _T('стена'):
                 continue                                         # boss attacks / walls are drawn above
             a, b = P((hz['x0'], 0, max(hz['z0'], pz - 1))), P((hz['x1'], 0, min(hz['z1'], pz + 20)))
             if a and b:
@@ -928,14 +929,14 @@ class Esp:
             c, d = P((nx - 0.45, 0, pz - 0.2)), P((nx + 0.45, 0, pz + 0.6))
             if c and d:
                 out.append(('rect', min(c[0], d[0]), min(c[1], d[1]), max(c[0], d[0]), max(c[1], d[1]), GREEN, 1))
-                out.append(('text', (c[0] + d[0]) / 2, max(c[1], d[1]) + 14, 'потом', GREEN, 10))
+                out.append(('text', (c[0] + d[0]) / 2, max(c[1], d[1]) + 14, _T('потом'), GREEN, 10))
         # real danger only
         if here['lethal'] and abs(target_x - px) > 0.3 and not bossinfo:
             arrow = '▶▶' if target_x > px else '◀◀'
-            out.append(('text', w / 2, h * 0.38, '%s  УЙДИ  %s' % (arrow, arrow), RED, 26))
+            out.append(('text', w / 2, h * 0.38, _T('%s  УЙДИ  %s') % (arrow, arrow), RED, 26))
         elif not hot and not bossinfo:
             why = SIM.explain(best, here) if abs(best['x'] - px) > 0.3 else ''
-            if why and why != 'чуть выгоднее':
+            if why and why != _T('чуть выгоднее'):
                 out.append(('text', w / 2, h - 28, why[:60], WHITE, 11))
         return out
 
@@ -970,13 +971,13 @@ class Esp:
                 elif len(v) > 2 and v[2] > 3.0 or not SIM.is_key(e):
                     col, label = None, None                 # far ahead, or an ordinary enemy: no body hint
                 elif v[1] < 1:
-                    col, label = CYAN, 'телом'              # armor eats the whole hit
+                    col, label = CYAN, _T('телом')              # armor eats the whole hit
                 elif v[1] <= max(budget, 0.0):
-                    col, label = CYAN, 'телом −%d' % v[1]   # affordable now
+                    col, label = CYAN, _T('телом −%d') % v[1]   # affordable now
                 else:
-                    col, label = RED, ('−%d' % v[1]) if v[1] < hp_now else '✖ смерть'
+                    col, label = RED, ('−%d' % v[1]) if v[1] < hp_now else _T('✖ смерть')
             elif e['ptr'] in group_ptrs and not e['boss']:
-                col, label = CYAN, 'забрать телом'
+                col, label = CYAN, _T('забрать телом')
             if e['name'] in SPECIAL:
                 tag, scol, _ = SPECIAL[e['name']]
                 out.append(('rect', base[0] - ww, top[1] - 4, base[0] + ww, base[1] + 2, scol, 3))
@@ -984,7 +985,7 @@ class Esp:
             elif e.get('item'):
                 name = self.cat.name(e['item'])
                 out.append(('rect', base[0] - ww, top[1] - 4, base[0] + ww, base[1] + 2, '#ffd84a', 3))
-                out.append(('text', base[0], top[1] - 14, 'жрец: %s' % name, '#ffd84a', 10))
+                out.append(('text', base[0], top[1] - 14, _T('жрец: %s') % name, '#ffd84a', 10))
             elif col:
                 out.append(('rect', base[0] - ww / 2, top[1], base[0] + ww / 2, base[1], col, 2))
             if label:
@@ -995,7 +996,7 @@ class Esp:
                         (o['pos'][0] - x) ** 2 + (o['pos'][2] - z) ** 2 <= SIM.TROLL_RADIUS ** 2)
                 good = sum(1 for o in fr['enemies'] if o is not e and (o['name'] in SPECIAL or o.get('item')) and
                            (o['pos'][0] - x) ** 2 + (o['pos'][2] - z) ** 2 <= SIM.TROLL_RADIUS ** 2)
-                out.append(('text', base[0], top[1] - 26, 'взрыв: %d врагов%s' % (n, ', есть цели!' if good else ''),
+                out.append(('text', base[0], top[1] - 26, _T('взрыв: %d врагов%s') % (n, _T(', есть цели!') if good else ''),
                             YEL, 11))
         # hazards: fire on the floor, telegraphed strikes
         for hz in hazards:
@@ -1012,7 +1013,7 @@ class Esp:
             out += self.circle(P, px, pz, rng, '#ff4d6d', 2)
             p = P((px - rng, 0, pz))
             if p:
-                out.append(('text', p[0] - 10, p[1], 'кровь: %d в круге · стаков %d' % (inside, fr['bl_stacks']),
+                out.append(('text', p[0] - 10, p[1], _T('кровь: %d в круге · стаков %d') % (inside, fr['bl_stacks']),
                             '#ff4d6d', 10))
         # lane costs
         for ln, lx in zip(lanes, LANES):
@@ -1034,13 +1035,13 @@ class Esp:
             if ta and tb:
                 out.append(('rect', min(ta[0], tb[0]), min(ta[1], tb[1]), max(ta[0], tb[0]), max(ta[1], tb[1]), CYAN, 4))
                 out.append(('text', (ta[0] + tb[0]) / 2, min(ta[1], tb[1]) - 14,
-                            '1: сначала тут' if best.get('chain') else 'телом: %d' % best.get('bodies', 0), CYAN, 13))
+                            _T('1: сначала тут') if best.get('chain') else _T('телом: %d') % best.get('bodies', 0), CYAN, 13))
             if ra and rb:
                 out.append(('rect', min(ra[0], rb[0]), min(ra[1], rb[1]), max(ra[0], rb[0]), max(ra[1], rb[1]), GREEN, 2))
                 out.append(('text', (ra[0] + rb[0]) / 2, max(ra[1], rb[1]) + 16,
-                            ('2: потом сюда через %.1f с' if best.get('chain') else 'назад через %.1f с')
+                            (_T('2: потом сюда через %.1f с') if best.get('chain') else _T('назад через %.1f с'))
                             % max(0.0, best['back'][0] - (time.time() - self.hold.get('since', time.time())))
-                            if self.hold.get('back') else '2: потом сюда', GREEN, 12))
+                            if self.hold.get('back') else _T('2: потом сюда'), GREEN, 12))
         # best group to take with the body (one side, all of it)
         if group:
             ga, gb = P((group['x'] - 0.45, 0, pz)), P((group['x'] + 0.45, 0, pz + 0.8))
@@ -1048,7 +1049,7 @@ class Esp:
                 out.append(('rect', min(ga[0], gb[0]), min(ga[1], gb[1]), max(ga[0], gb[0]), max(ga[1], gb[1]), CYAN, 3))
                 arrow = '▶' if group['x'] > px else '◀'
                 out.append(('text', (ga[0] + gb[0]) / 2, max(ga[1], gb[1]) + 16,
-                            '%s телом: %d шт, −%d ОЗ' % (arrow, group['n'], group['cost']), CYAN, 12))
+                            _T('%s телом: %d шт, −%d ОЗ') % (arrow, group['n'], group['cost']), CYAN, 12))
         # advised spot + reason
         a, b = P((best['x'] - 0.45, 0, pz)), P((best['x'] + 0.45, 0, pz + 0.8))
         move = abs(best['x'] - px) > 0.3
@@ -1058,21 +1059,21 @@ class Esp:
             out.append(('rect', min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]),
                         GREEN, 4 if move else 2))
             if move:
-                out.append(('text', (a[0] + b[0]) / 2, min(a[1], b[1]) - 14, 'СТОП', GREEN, 14))
-        why = SIM.explain(best, here) if move else 'стой тут'
+                out.append(('text', (a[0] + b[0]) / 2, min(a[1], b[1]) - 14, _T('СТОП'), GREEN, 14))
+        why = SIM.explain(best, here) if move else _T('стой тут')
         if here['lethal']:
             arrow = '▶▶' if best['x'] > px else '◀◀'
-            out.append(('text', w / 2, h * 0.36, '⚠ ЗДЕСЬ СМЕРТЬ (%s)' % ('; '.join(
-                '%s' % ev[0] for ev in here['events'][:3]) or 'урон'), RED, 22))
-            out.append(('text', w / 2, h * 0.36 + 38, '%s  к зелёной рамке  %s' % (arrow, arrow), RED, 22))
+            out.append(('text', w / 2, h * 0.36, _T('⚠ ЗДЕСЬ СМЕРТЬ (%s)') % ('; '.join(
+                '%s' % ev[0] for ev in here['events'][:3]) or _T('урон')), RED, 22))
+            out.append(('text', w / 2, h * 0.36 + 38, _T('%s  к зелёной рамке  %s') % (arrow, arrow), RED, 22))
         elif move:
             arrow = '▶' if best['x'] > px else '◀'
-            out.append(('text', w / 2, h * 0.42, '%s сюда: %s %s' % (arrow, why, arrow), YEL, 15))
-        out.append(('text', w / 2, h - 30, 'ОЗ %d · броня %d · урон/с %.0f%s · %s' % (
+            out.append(('text', w / 2, h * 0.42, _T('%s сюда: %s %s') % (arrow, why, arrow), YEL, 15))
+        out.append(('text', w / 2, h - 30, _T('ОЗ %d · броня %d · урон/с %.0f%s · %s') % (
             hp_now, st['armor'], st['damage'] * st['rate'] * st['shots'],
-            ' · кровь %d%%' % (st['bl_uptime'] * 100) if st['bl_uptime'] else '', why), WHITE, 11))
-        out.append(('text', w / 2, h - 12, 'на тело можно потратить: %s   (%s)' % (
-            ('%d ОЗ' % budget) if budget > 0 else 'нельзя', budget_why), CYAN if budget > 0 else RED, 9))
+            _T(' · кровь %d%%') % (st['bl_uptime'] * 100) if st['bl_uptime'] else '', why), WHITE, 11))
+        out.append(('text', w / 2, h - 12, _T('на тело можно потратить: %s   (%s)') % (
+            (_T('%d ОЗ') % budget) if budget > 0 else _T('нельзя'), budget_why), CYAN if budget > 0 else RED, 9))
         return out
 
     def read_boss(self):
@@ -1166,7 +1167,7 @@ class Esp:
                     col = SPECIAL[e['name']][1] if e['name'] in SPECIAL else '#ffd84a'
                     out.append(('line', src[0], src[1], dst[0], dst[1], col, 2))
                     ln = lane_of(x)
-                    tag = 'линия %d · %.0f м' % (ln + 1, z - pz) if ln != me else 'ваша линия · %.0f м' % (z - pz)
+                    tag = _T('линия %d · %.0f м') % (ln + 1, z - pz) if ln != me else _T('ваша линия · %.0f м') % (z - pz)
                     out.append(('text', dst[0], dst[1] + 14, tag, col, 9))
         return out
 
@@ -1195,7 +1196,7 @@ class Esp:
                 if v[0] == 'kill':
                     col = GREEN
                 else:
-                    col, label = RED, ('−%d' % v[1]) if v[1] < hp_now else '✖ смерть'
+                    col, label = RED, ('−%d' % v[1]) if v[1] < hp_now else _T('✖ смерть')
             if e['name'] in SPECIAL:
                 tag, col, _ = SPECIAL[e['name']]
                 out.append(('rect', base[0] - ww, top[1] - 4, base[0] + ww, base[1] + 2, col, 3))
@@ -1211,7 +1212,7 @@ class Esp:
                 out += self.circle(P, x, z, TROLL_RADIUS, YEL, 2)
                 n = sum(1 for o in fr['enemies'] if o is not e and
                         (o['pos'][0] - x) ** 2 + (o['pos'][2] - z) ** 2 <= TROLL_RADIUS ** 2)
-                out.append(('text', base[0], top[1] - 26, 'взрыв: %d врагов' % n, YEL, 11))
+                out.append(('text', base[0], top[1] - 26, _T('взрыв: %d врагов') % n, YEL, 11))
         # bloodlust radius around the player (an enemy dying inside starts a stack)
         if st['S'].get('bloodlustReloadSpeedMultiplier', 0) > 0 or st['S'].get('bloodlustDuration', 0) > 0:
             rng = 3.2
@@ -1219,7 +1220,7 @@ class Esp:
             out += self.circle(P, px, pz, rng, '#ff4d6d', 2)
             p = P((px - rng, 0, pz))
             if p:
-                out.append(('text', p[0] - 10, p[1], 'кровь: %d в круге · стаков %d' % (inside, fr['bl_stacks']),
+                out.append(('text', p[0] - 10, p[1], _T('кровь: %d в круге · стаков %d') % (inside, fr['bl_stacks']),
                             '#ff4d6d', 10))
         # lane costs and the advised lane
         best = max(lanes, key=lambda l: l['score'])
@@ -1243,10 +1244,10 @@ class Esp:
         if best['targets']:
             why.append(', '.join(SPECIAL[t][0] for t in sorted(set(best['targets']))))
         if best['bonus']:
-            why.append('ворота')
-        out.append(('text', w / 2, h - 30, 'ОЗ %d · броня %d · урон/с %.0f%s · совет: дорожка %d%s' % (
+            why.append(_T('ворота'))
+        out.append(('text', w / 2, h - 30, _T('ОЗ %d · броня %d · урон/с %.0f%s · совет: дорожка %d%s') % (
             hp_now, st['armor'], st['damage'] * st['rate'] * st['shots'],
-            ' · кровь %d%%' % (st['bl_uptime'] * 100) if st['bl_uptime'] else '', best['lane'] + 1,
+            _T(' · кровь %d%%') % (st['bl_uptime'] * 100) if st['bl_uptime'] else '', best['lane'] + 1,
             (' (' + '; '.join(why) + ')') if why else ''), WHITE, 11))
         return out
 
@@ -1255,18 +1256,18 @@ class Esp:
         steps = best['lane'] - cur['lane']
         arrow = ('▶' * min(abs(steps), 3)) if steps > 0 else ('◀' * min(abs(steps), 3))
         if cur['lethal']:
-            reason = 'атака босса' if cur['boss'] else 'потеряешь %d ОЗ' % cur['loss']
-            out.append(('text', w / 2, h * 0.38, '⚠ СМЕРТЬ НА ЭТОЙ ДОРОЖКЕ (%s)' % reason, RED, 22))
+            reason = _T('атака босса') if cur['boss'] else _T('потеряешь %d ОЗ') % cur['loss']
+            out.append(('text', w / 2, h * 0.38, _T('⚠ СМЕРТЬ НА ЭТОЙ ДОРОЖКЕ (%s)') % reason, RED, 22))
             out.append(('text', w / 2, h * 0.38 + 40, '%s  %d %s  %s' % (
-                arrow, abs(steps), 'дорожку' if abs(steps) == 1 else 'дорожки', arrow), RED, 26))
+                arrow, abs(steps), _T('дорожку') if abs(steps) == 1 else _T('дорожки'), arrow), RED, 26))
         else:
-            out.append(('text', w / 2, h * 0.42, '%s лучше дорожка %d %s' % (arrow, best['lane'] + 1, arrow), YEL, 16))
+            out.append(('text', w / 2, h * 0.42, _T('%s лучше дорожка %d %s') % (arrow, best['lane'] + 1, arrow), YEL, 16))
         # STOP marker on the target lane
         pz = fr['player'][2]
         a, b = P((best['x'] - 0.5, 0, pz)), P((best['x'] + 0.5, 0, pz + 0.8))
         if a and b:
             out.append(('rect', min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]), GREEN, 4))
-            out.append(('text', (a[0] + b[0]) / 2, min(a[1], b[1]) - 14, 'СТОП', GREEN, 14))
+            out.append(('text', (a[0] + b[0]) / 2, min(a[1], b[1]) - 14, _T('СТОП'), GREEN, 14))
         return out
 
     def zone(self, P, x0, x1, z0, z1, col, fill=True):
@@ -1301,7 +1302,7 @@ class Esp:
             if good and r.get('stats'):
                 out.append(('text', p[0], p[1] + 20, r['stats'][:60], GREEN, 9))
             if good and r.get('follow'):
-                out.append(('text', p[0], p[1] + 36, 'дальше лучше взять: %s' % r['follow'], GREEN, 9))
+                out.append(('text', p[0], p[1] + 36, _T('дальше лучше взять: %s') % r['follow'], GREEN, 9))
         return out
 
     def boss_shapes(self, fr, info, danger, w, h):
@@ -1321,7 +1322,7 @@ class Esp:
             if a:
                 out.append(('text', a[0], a[1] - 30, '%.1f' % at, col, 16))
         nxt = info['next']
-        head = 'Босс: %s через %.1f с' % (BS.describe(nxt), info['eta'])
+        head = _T('Босс: %s через %.1f с') % (BS.describe(nxt), info['eta'])
         if not info['valid']:
             head += ' (?)'
         out.append(('text', w / 2, 70, head, YEL if info['eta'] > 1.5 else RED, 16))
@@ -1336,7 +1337,7 @@ class Esp:
                 return []
             opts = [B.norm_id(i) for i in rc['items'] if i]
             rows = B.choose(self.cat, ids, dict(ctx, stage=ctx['stage'] + 1), opts)   # it is for the NEXT floor
-            out = [('text', w / 2, 120, 'Постоянная руна на следующий этаж', YEL, 16)]
+            out = [('text', w / 2, 120, _T('Постоянная руна на следующий этаж'), YEL, 16)]
             for i, r in enumerate(rows):
                 out.append(('text', w / 2, 155 + i * 26, '%s%s  %+.0f   %s' % (
                     '★ ' if i == 0 else '', r['name'], r['delta'] or 0, (r.get('stats') or '')[:60]),
@@ -1363,17 +1364,17 @@ class Esp:
             offers = [o for o in offers if o]
             if offers:
                 rows = B.rank_shop(self.cat, ids, ctx, offers)
-                lines.append(('Магазин: что брать', YEL, 14))
+                lines.append((_T('Магазин: что брать'), YEL, 14))
                 for i, r in enumerate(rows[:6]):
                     col = GREEN if i == 0 and r['affordable'] and r['delta'] > 0 else (WHITE if r['affordable'] else DIM)
                     lines.append(('%s%s  %d %s  %+.0f' % ('★ ' if col == GREEN else '', r['name'], r['price'],
-                                                         'м' if r['currency'] == 'marks' else 'з', r['delta']), col, 12))
+                                                         _T('м') if r['currency'] == 'marks' else _T('з'), r['delta']), col, 12))
             need = g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount') or 1
             gems = B.gem_to_give(self.cat, ids, ctx, amount=max(1, need))
             out += self.hud_gem_labels(gems, w, h)
             out += self.shop_object_shapes(cur, ids, ctx, w, h, lines)
             if gems:
-                lines.append(('Отдать камень (меньше всего потерь):', YEL, 13))
+                lines.append((_T('Отдать камень (меньше всего потерь):'), YEL, 13))
                 for i, r in enumerate(gems[:3]):
                     lines.append(('%s%s ×%d  −%.1f  (%s)' % ('★ ' if i == 0 else '', r['name'], r['have'], r['loss'],
                                                            r['stats'][:50]), GREEN if i == 0 else DIM, 11))
@@ -1388,7 +1389,7 @@ class Esp:
                 city = name.replace('CatacombsTreasureSpot_', '').rsplit('_', 1)[0]
                 by_city.setdefault(city, []).append(TREASURE_RU.get(kind, str(kind)))
         if by_city:
-            lines.append(('Клады забега (не забраны):', YEL, 12))
+            lines.append((_T('Клады забега (не забраны):'), YEL, 12))
             for city, items in sorted(by_city.items(), key=lambda kv: -len(kv[1]))[:8]:
                 c = Counter(items)
                 lines.append(('  %s: %s' % (city, ', '.join('%s×%d' % (k, v) if v > 1 else k for k, v in c.items())),
@@ -1456,13 +1457,13 @@ class Esp:
         paths, verdict = B.catacomb_plan(self.cat, ids, ctx, room, keys, here_offers)
         if not paths:
             return []
-        out = [('Маршрут из %s:' % B.room_ru(self.cat, room), YEL, 12)]
+        out = [(_T('Маршрут из %s:') % B.room_ru(self.cat, room), YEL, 12)]
         for txt, open_ in paths:
             out.append(('  ' + txt, WHITE if open_ else DIM, 10))
         if verdict:
             out.append((verdict[0], GREEN if verdict[1] is None else CYAN, 11))
             if verdict[1] and verdict[1]['top']:
-                out.append(('  там: ' + ', '.join('%s %+.0f' % (r['name'], r['delta']) for r in verdict[1]['top']),
+                out.append((_T('  там: ') + ', '.join('%s %+.0f' % (r['name'], r['delta']) for r in verdict[1]['top']),
                             CYAN, 10))
         return out
 
@@ -1522,7 +1523,7 @@ class Esp:
                 continue
             x, y = w - off * sx, 178 * sy
             good = gid == best
-            out.append(('text', x, y, ('★ отдать' if good else '-%.1f' % loss[gid]), GREEN if good else DIM,
+            out.append(('text', x, y, (_T('★ отдать') if good else '-%.1f' % loss[gid]), GREEN if good else DIM,
                         11 if good else 9))
         return out
 
@@ -1603,10 +1604,10 @@ class Esp:
                     if cost_v is None:
                         txt, col = '%s %+.0f' % (self.cat.name(iid), gain), WHITE
                     elif gain > cost_v:
-                        txt, col = '★ выгодно: %+.0f против -%.0f (%dx %s)' % (gain, cost_v, need,
+                        txt, col = _T('★ выгодно: %+.0f против -%.0f (%dx %s)') % (gain, cost_v, need,
                                                                              self.cat.name(gem)), GREEN
                     else:
-                        txt, col = 'не стоит: %+.0f против -%.0f' % (gain, cost_v), RED
+                        txt, col = _T('не стоит: %+.0f против -%.0f') % (gain, cost_v), RED
                     out += self.obj_label(disp_, txt, col, 12, w, h, dy=0.8)
         return out
 
@@ -1644,18 +1645,18 @@ class Esp:
         adv = {r['id']: r for r in adv}
         rows = {r['id']: r for r in B.rune_plan(self.cat, ids, ctx, pool=[i for _, i in found])}
         order = sorted(found, key=lambda f: -(rows[f[1]]['delta'] or 0))
-        verdict = {order[0][1]: ('★ ПРЕДПОЧЕСТЬ', GREEN)}
+        verdict = {order[0][1]: (_T('★ ПРЕДПОЧЕСТЬ'), GREEN)}
         ban = max((i for _, i in found if i in adv), key=lambda i: adv[i]['ban_gain'], default=None)
         if ban and adv[ban]['ban_gain'] > 1 and ban != order[0][1]:
-            verdict[ban] = ('✖ ЗАПРЕТИТЬ', RED)
-        lines.append(('Руны на следующий этаж (пул: %d рун, ожидаемо лучшее на воротах %+.0f)' % (
+            verdict[ban] = (_T('✖ ЗАПРЕТИТЬ'), RED)
+        lines.append((_T('Руны на следующий этаж (пул: %d рун, ожидаемо лучшее на воротах %+.0f)') % (
             len(B.rune_pool(self.cat, [i for i in ids if B.item_kind(self.cat, i) != 'rune'], unlocked, banned)),
             base), YEL, 13))
         for _, iid in order:
-            v = verdict.get(iid, ('оставить', DIM))
+            v = verdict.get(iid, (_T('оставить'), DIM))
             gain = adv.get(iid, {}).get('ban_gain')
             lines.append(('%s  %s %+.0f%s' % (v[0], rows[iid]['name'], rows[iid]['delta'] or 0,
-                                              '  (запрет: %+.0f за этаж)' % gain if gain is not None else ''),
+                                              _T('  (запрет: %+.0f за этаж)') % gain if gain is not None else ''),
                           v[1], 12))
         # labels above the pages in the world
         out = []
@@ -1669,7 +1670,7 @@ class Esp:
                 pos = nat.position(p) if cw else None
                 s = U.project(cw[0], cw[1], fov, w, h, (pos[0], pos[1] + 1.0, pos[2])) if pos else None
                 if s:
-                    v = verdict.get(iid, ('оставить', DIM))
+                    v = verdict.get(iid, (_T('оставить'), DIM))
                     out.append(('text', s[0], s[1], '%s %+.0f' % (v[0], rows[iid]['delta'] or 0), v[1], 14))
         return out
 
@@ -1682,7 +1683,7 @@ class Esp:
             self.secret_scan = threading.Thread(target=self.scan_secrets, daemon=True)
             self.secret_scan.start()
         if not self.secrets:
-            return [('text', 140, 60, 'ищу секреты…' if self.secret_scan and self.secret_scan.is_alive() else '',
+            return [('text', 140, 60, _T('ищу секреты…') if self.secret_scan and self.secret_scan.is_alive() else '',
                      DIM, 10)]
         cam = self.find_camera()
         if not cam:
@@ -1723,7 +1724,7 @@ class Esp:
             name = HS.go_name(g, obj) or ''
             data = self.treasure_data().get(name)
             if data is None:
-                return 'клад: ?'
+                return _T('клад: ?')
             kind, taken = data
             if taken or kind == 0:              # already collected or nothing inside
                 return None
@@ -1732,29 +1733,29 @@ class Esp:
             known = set(g.list_str(g.ptr(sf, 'SaveFile', 'unlockedTrivia'))) if sf else set()
             note = ''
             if req and req not in known:
-                note = ' — сначала тайна %s' % req
+                note = _T(' — сначала тайна %s') % req
             if kind == 5:                                   # TryObtain: holy gem only if you have a holy effect
                 ids = [B.norm_id(i) for i in self.state.get('items') or [] if i]
                 S = B.totals(self.cat, ids)
                 if not any(k.startswith('holy') and v > 0 for k, v in S.items()):
-                    note += ' — не дастся без священного эффекта'
-            return 'клад: %s%s' % (TREASURE_RU.get(kind, kind), note)
+                    note += _T(' — не дастся без священного эффекта')
+            return _T('клад: %s%s') % (TREASURE_RU.get(kind, kind), note)
         if cls == 'CatacombsSecretTrivia':
             tid = g.mstr(g.ptr(obj, cls, 'triviaID')) or '?'
             items = [self.cat.name(i) for i, it in self.cat.items.items() if it['requiredTrivia'] == tid]
-            return 'тайна %s: %s' % (tid, ('открывает ' + ', '.join(items)) if items else 'страница книги, кликни')
+            return _T('тайна %s: %s') % (tid, (_T('открывает ') + ', '.join(items)) if items else _T('страница книги, кликни'))
         if cls == 'CatacombsUniqueObject':
             kind = g.num(obj, cls, 'objectName')
             used = self.state_save_ints('usedUniqueObjects') | self.state_save_ints('obtainedUniqueObjects')
-            txt = UNIQUE_RU.get(kind, 'предмет %s' % kind)
-            return txt + (' (уже взят)' if kind in used else '')
+            txt = UNIQUE_RU.get(kind, _T('предмет %s') % kind)
+            return txt + (_T(' (уже взят)') if kind in used else '')
         if cls == 'CatacombsPathUnlocker':
-            return None if g.num(obj, cls, 'open', 'b') else 'рычаг: открывает проход'
+            return None if g.num(obj, cls, 'open', 'b') else _T('рычаг: открывает проход')
         if cls == 'CatacombsDoor':
             if not g.num(obj, cls, 'locked', 'b'):
                 return None
             need = g.num(obj, cls, 'requiredObject')
-            return 'заперто: нужен %s' % UNIQUE_RU.get(need, 'предмет %s' % need).split(':')[0]
+            return _T('заперто: нужен %s') % UNIQUE_RU.get(need, _T('предмет %s') % need).split(':')[0]
         return cls
 
     def treasure_data(self):

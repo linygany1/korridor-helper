@@ -18,9 +18,10 @@ import builder as B  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import ROOT  # noqa: E402
+from i18n import T as _T  # noqa: E402
 PATH = os.path.join(ROOT, 'runs', 'journal.json')
 BOSS_SEGMENT = 31
-RESULT_RU = {'defeat': 'смерть', 'quit': 'выход', 'unknown': '?', 'active': 'идёт'}
+RESULT_RU = {'defeat': _T('смерть'), 'quit': _T('выход'), 'unknown': '?', 'active': _T('идёт')}
 
 
 def progress(run):
@@ -32,10 +33,10 @@ def progress(run):
 
 
 def where_text(run):
-    s = 'этаж %d' % ((run.get('stage_max') or 0) + 1)
+    s = _T('этаж %d') % ((run.get('stage_max') or 0) + 1)
     if run.get('in_boss'):
-        return s + ', босс' + (' (%s)' % run['boss_name'] if run.get('boss_name') else '')
-    return s + ', отрезок %d/%d' % (min(run.get('seg') or 0, BOSS_SEGMENT), BOSS_SEGMENT)
+        return s + _T(', босс') + (' (%s)' % run['boss_name'] if run.get('boss_name') else '')
+    return s + _T(', отрезок %d/%d') % (min(run.get('seg') or 0, BOSS_SEGMENT), BOSS_SEGMENT)
 
 
 def _counts(lst):
@@ -56,17 +57,44 @@ class Journal:
         self.runs, self.cur = [], None
         self.dirty_t = 0.0
         self.changed = 0                     # bumps on every visible change (the window re-renders on it)
-        if os.path.exists(path):
-            try:
-                d = json.load(open(path, encoding='utf-8'))
+        if path and os.path.exists(path):
+            d = self._read()
+            if d is None:
+                # unreadable: keep it aside instead of overwriting it with an empty journal
+                try:
+                    os.replace(path, path + '.bad-%d' % int(time.time()))
+                except OSError:
+                    pass
+            else:
                 self.runs, self.cur = d.get('runs', []), d.get('current')
-            except Exception:
-                pass
 
     # ------------------------------------------------------------------ storage
+    def _read(self):
+        try:
+            return json.load(open(self.path, encoding='utf-8'))
+        except (OSError, ValueError):
+            return None
+
     def save(self):
+        """Merge with what is on disk (by run id) before writing: another helper window may have added runs."""
+        if not self.path:
+            self.dirty_t = 0.0
+            return
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        tmp = self.path + '.tmp'
+        disk = self._read() if os.path.exists(self.path) else None
+        if disk:
+            mine = {r['id'] for r in self.runs}
+            cur_id = self.cur['id'] if self.cur else None
+            extra = [r for r in disk.get('runs', []) if r.get('id') not in mine and r.get('id') != cur_id]
+            if extra:
+                self.runs = sorted(self.runs + extra, key=lambda r: r.get('t0', 0))
+        seen, uniq = set(), []
+        for r in reversed(self.runs):                  # one record per run id (the newest copy wins)
+            if r.get('id') not in seen:
+                seen.add(r.get('id'))
+                uniq.append(r)
+        self.runs = uniq[::-1]
+        tmp = '%s.%d.tmp' % (self.path, os.getpid())
         with open(tmp, 'w', encoding='utf-8') as f:
             json.dump(dict(runs=self.runs, current=self.cur), f, ensure_ascii=False, indent=1)
         os.replace(tmp, self.path)
@@ -86,6 +114,7 @@ class Journal:
                         result='active', stage_max=st.get('stage') or 0, level_max=st.get('level') or 0, seg=0,
                         in_boss=False, boss_name=None, bosses=[], items=[], items_peak=[], gold_max=0.0,
                         hp_max=0.0, killer=None, tests=False, recs=[], state=None,
+                        seg_first=(st.get('segment') or 0) if st.get('in_level') else 0,   # from the menu = fresh
                         base=base, source='live' if self.use_save else 'logs')
         self._touch(now, True)
 
@@ -181,8 +210,9 @@ class Journal:
                 important = True
                 r.setdefault('fights', []).append(dict(stage=stage, items=items or r['items'], won=False,
                                                        t=round(r['play_s'])))
-                if r['play_s'] < 90 and stage == 0:
-                    r['tests'] = True          # boss half a minute after the start = F9 test jump
+                if r['play_s'] < 90 and stage == 0 and r.get('seg_first') is not None and r['seg_first'] <= 1:
+                    r['tests'] = True          # boss half a minute after a FRESH start = F9 test jump
+                    # (a helper opened in the middle of a run sees only its end: that is not a test)
             r['in_boss'] = True
         if extra.get('boss_name') and r['in_boss']:
             r['boss_name'] = extra['boss_name']
@@ -232,8 +262,8 @@ def runes_of(cat, run):
     return sorted(i for i in ids if cat.items.get(i, {}).get('typeName') == 'rune')
 
 
-GEM_RU = {'gem_damage': 'урон', 'gem_reload': 'скорострельность', 'gem_armor': 'броня', 'gem_regen': 'реген',
-          'gem_holy': 'святость'}
+GEM_RU = {'gem_damage': _T('урон'), 'gem_reload': _T('скорострельность'), 'gem_armor': _T('броня'), 'gem_regen': _T('реген'),
+          'gem_holy': _T('святость')}
 
 
 def what_works(cat, runs, min_fights=2):
@@ -243,8 +273,8 @@ def what_works(cat, runs, min_fights=2):
     fights = [(r, f) for r in runs for f in r.get('fights', []) if f['won'] or r.get('result') != 'active']
     out = dict(n=len(done), fights=len(fights), rows=[], stages=[], gems=[],
                killers=Counter(r['killer'] for r in done if r.get('killer')),
-               where=Counter(('босс этажа %d' % (r['stage_max'] + 1)) if r.get('in_boss') else
-                             ('этаж %d до босса' % (r['stage_max'] + 1)) for r in done if r.get('result') == 'defeat'),
+               where=Counter((_T('босс этажа %d') % (r['stage_max'] + 1)) if r.get('in_boss') else
+                             (_T('этаж %d до босса') % (r['stage_max'] + 1)) for r in done if r.get('result') == 'defeat'),
                best=max(done, key=progress) if done else None)
     if not fights:
         return out
@@ -285,7 +315,7 @@ def what_works(cat, runs, min_fights=2):
 
 def rebuild_from_logs(journal, log_dir=os.path.join(ROOT, 'logs')):
     """Replay the helper's state logs (every change of state) into a journal without live extras."""
-    tmp = Journal(path=journal.path + '.logs', use_save=False)
+    tmp = Journal(path=None, use_save=False)          # in memory only
     tmp.runs, tmp.cur = [], None
     for p in sorted(glob.glob(os.path.join(log_dir, 'helper_*.jsonl'))):
         for line in open(p, encoding='utf-8'):
@@ -330,22 +360,22 @@ def main():
     cat = B.Catalog()
     tests = '--tests' in sys.argv
     for r in j.all_runs(tests=True):
-        print('%s  %-6s %-30s %3d мин  %2d предм.  боссы %d  %s%s  руны: %s' % (
+        print(_T('%s  %-6s %-30s %3d мин  %2d предм.  боссы %d  %s%s  руны: %s') % (
             time.strftime('%d.%m %H:%M', time.localtime(r['t0'])), RESULT_RU.get(r['result'], r['result']),
             where_text(r), r.get('play_s', 0) / 60, len(build_items(cat, r)), len(r.get('bosses', [])),
-            r.get('killer') or '', ' [тест]' if r.get('tests') else '',
+            r.get('killer') or '', _T(' [тест]') if r.get('tests') else '',
             ', '.join(cat.name(i) for i in runes_of(cat, r))))
     w = what_works(cat, j.all_runs(tests=tests))
-    print('\nзабегов %d, встреч с боссом %d' % (w['n'], w['fights']))
+    print(_T('\nзабегов %d, встреч с боссом %d') % (w['n'], w['fights']))
     for stg, won, n in w['stages']:
-        print('  босс этажа %d: прошли %d из %d' % (stg + 1, won, n))
+        print(_T('  босс этажа %d: прошли %d из %d') % (stg + 1, won, n))
     for x in w['rows'][:20]:
-        print('  %-28s у босса %d раз, прошли %d, %+.0f%% к обычному' % (x['name'], x['n'], x['won'], 100 * x['edge']))
+        print(_T('  %-28s у босса %d раз, прошли %d, %+.0f%% к обычному') % (x['name'], x['n'], x['won'], 100 * x['edge']))
     for stg, mix in w['gems']:
-        print('  камни у босса этажа %d (прошли / нет):' % (stg + 1),
+        print(_T('  камни у босса этажа %d (прошли / нет):') % (stg + 1),
               ', '.join('%s %.0f/%.0f' % (GEM_RU[g], mix[True][g], mix[False][g]) for g in GEM_RU))
-    print('где умирали:', dict(w['where']))
-    print('кто убивал:', dict(w['killers']))
+    print(_T('где умирали:'), dict(w['where']))
+    print(_T('кто убивал:'), dict(w['killers']))
 
 
 if __name__ == '__main__':

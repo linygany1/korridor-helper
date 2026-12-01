@@ -19,6 +19,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import ROOT, FROZEN  # noqa: E402
+from i18n import T as _T  # noqa: E402
 CFG = os.path.join(ROOT, 'config', 'update.json')
 KEEP = ('config/overlay.json', 'config/game_path.txt', 'config/update.json', 'runs/', 'recordings/', 'logs/')
 UA = {'User-Agent': 'KORRIDOR-Helper-updater', 'Accept': 'application/vnd.github+json'}
@@ -88,7 +89,7 @@ def apply(info, progress=None):
                 progress(buf.tell(), info.get('size') or 0)
     data = buf.getvalue()
     if info.get('sha256') and hashlib.sha256(data).hexdigest() != info['sha256']:
-        raise RuntimeError('архив повреждён (контрольная сумма не совпала)')
+        raise RuntimeError(_T('архив повреждён (контрольная сумма не совпала)'))
     z = zipfile.ZipFile(io.BytesIO(data))
     names = [n for n in z.namelist() if not n.endswith('/')]
     top = os.path.commonprefix([n.split('/', 1)[0] + '/' for n in names]) if names else ''
@@ -96,10 +97,10 @@ def apply(info, progress=None):
     main_file, ver_file = (('KORRIDOR Helper.exe', 'version.txt') if FROZEN else
                            ('tools/build_helper.py', 'tools/version.py'))
     if main_file not in files or ver_file not in files:
-        raise RuntimeError('в архиве нет помощника')
+        raise RuntimeError(_T('в архиве нет помощника'))
     ver_src = z.read(files[ver_file]).decode('utf-8', 'replace')
     if info['version'] not in ver_src:
-        raise RuntimeError('версия в архиве не совпадает с релизом')
+        raise RuntimeError(_T('версия в архиве не совпадает с релизом'))
     # stage everything first, then swap in: a failed download never leaves a half-updated program
     stage = tempfile.mkdtemp(prefix='korridor_update_')
     try:

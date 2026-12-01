@@ -10,6 +10,9 @@ Geometry from GameAssembly.dll:
 Hazards (fire on the floor, telegraphed arrows / instant attacks) cost HP while you stand in them.
 """
 import math
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from i18n import T as _T  # noqa: E402
 
 LANE_X = [-2.92, -1.75, -0.58, 0.58, 1.75, 2.92]
 POSITIONS = sorted(LANE_X + [(a + b) / 2 for a, b in zip(LANE_X, LANE_X[1:])])   # 11 spots
@@ -540,35 +543,35 @@ def explain(best, here):
     """Short reason why `best` beats the current spot `here`."""
     why = []
     if here['lethal'] and not best['lethal']:
-        why.append('здесь смерть')
+        why.append(_T('здесь смерть'))
     dl = here.get('net', here['loss']) - best.get('net', best['loss'])
     if dl > 20:
-        why.append('на %d ОЗ меньше урона' % dl)
+        why.append(_T('на %d ОЗ меньше урона') % dl)
     dv = best['value'] - here['value']
     if dv > 0.9:
-        why.append('+%.0f к добыче' % dv)
+        why.append(_T('+%.0f к добыче') % dv)
     dg = best['gold'] - here['gold']
     if dg >= 3:
-        why.append('+%d золота' % dg)
+        why.append(_T('+%d золота') % dg)
     if any(e[0] == 'blast' for e in best['events']) and not any(e[0] == 'blast' for e in here['events']):
-        why.append('взрыв тролля заденет врагов')
+        why.append(_T('взрыв тролля заденет врагов'))
     gb = sum(1 for e in best['events'] if e[0] == 'gem')
     gh = sum(1 for e in here['events'] if e[0] == 'gem')
     if gb > gh:
-        why.append('убить жреца (камень)')
+        why.append(_T('убить жреца (камень)'))
     if best.get('urgent_kills', 0) > here.get('urgent_kills', 0):
-        why.append('быстрее убить опасного')
+        why.append(_T('быстрее убить опасного'))
     if best.get('heal', 0) - here.get('heal', 0) >= 30:
-        why.append('лечит +%d ОЗ' % (best['heal'] - here.get('heal', 0)))
+        why.append(_T('лечит +%d ОЗ') % (best['heal'] - here.get('heal', 0)))
     if any(e[0] == 'fire' for e in here['events']) and not any(e[0] == 'fire' for e in best['events']):
-        why.append('уйти из огня')
+        why.append(_T('уйти из огня'))
     if best.get('chain'):
-        names = {'GoldenImp': 'золотой имп', 'MarkImp': 'имп метки'}
-        ch = [names.get(n, 'жрец' if n.startswith('Priest') else n) for n in best['chain']]
-        why.insert(0, ('забрать подряд: %s' % ' → '.join(ch)) if len(ch) > 1 else 'забрать %s и назад' % ch[0])
+        names = {'GoldenImp': _T('золотой имп'), 'MarkImp': _T('имп метки')}
+        ch = [names.get(n, _T('жрец') if n.startswith('Priest') else n) for n in best['chain']]
+        why.insert(0, (_T('забрать подряд: %s') % ' → '.join(ch)) if len(ch) > 1 else _T('забрать %s и назад') % ch[0])
     elif best.get('back'):
-        why.insert(0, 'сбоку телом %d и назад стрелять' % best.get('bodies', 0))
-    return ', '.join(why) or 'чуть выгоднее'
+        why.insert(0, _T('сбоку телом %d и назад стрелять') % best.get('bodies', 0))
+    return ', '.join(why) or _T('чуть выгоднее')
 
 
 def tank_budget(hp_now, st, plan, hazards, horizon=8.0):
@@ -588,7 +591,7 @@ def tank_budget(hp_now, st, plan, hazards, horizon=8.0):
     def budget(t):
         return min(max_hp, hp_now + regen * max(t, 0.0)) - plan.get('net', plan['loss']) - reserve
 
-    why = 'ОЗ %d/%d, реген %d/с, ждёт урона %d, запас %d' % (hp_now, max_hp, regen, plan.get('net', plan['loss']), reserve)
+    why = _T('ОЗ %d/%d, реген %d/с, ждёт урона %d, запас %d') % (hp_now, max_hp, regen, plan.get('net', plan['loss']), reserve)
     return budget, budget(0.0), why
 
 

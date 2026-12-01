@@ -9,16 +9,19 @@ delayBetweenLaunchOnSameSlot.
 """
 import struct
 import time
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from i18n import T as _T  # noqa: E402
 
 PATTERN_SIZE = 0x58
 # BossSpawnPattern struct layout (value type, 0x58 bytes)
 P_ABILITY, P_OPP, P_SLOTS, P_DBS, P_LAUNCH, P_DLS, P_Z, P_NEXT = 0x28, 0x30, 0x38, 0x40, 0x44, 0x48, 0x4c, 0x50
 P_PLAYS_FX, P_FX = 0x10, 0x18           # bool playsFX, string fxName (live offsets 0x20/0x28 minus the box header)
 ABILITY_RU = {
-    'none': None, 'philipstrike_left': 'Удар Филиппа', 'philipstrike_center': 'Удар Филиппа',
-    'philipstrike_right': 'Удар Филиппа', 'simonStrike': 'Удар Симона', 'simonFire': 'Огонь Симона',
-    'joanVomit': 'Рвота Жанны', 'hughCloseWalls': 'Стены Гуго', 'tutorialstrike_left': 'Удар',
-    'tutorialstrike_center': 'Удар', 'tutorialstrike_right': 'Удар', 'slothBlackHole': 'Чёрная дыра'}
+    'none': None, 'philipstrike_left': _T('Удар Филиппа'), 'philipstrike_center': _T('Удар Филиппа'),
+    'philipstrike_right': _T('Удар Филиппа'), 'simonStrike': _T('Удар Симона'), 'simonFire': _T('Огонь Симона'),
+    'joanVomit': _T('Рвота Жанны'), 'hughCloseWalls': _T('Стены Гуго'), 'tutorialstrike_left': _T('Удар'),
+    'tutorialstrike_center': _T('Удар'), 'tutorialstrike_right': _T('Удар'), 'slothBlackHole': _T('Чёрная дыра')}
 
 
 class BossTracker:
@@ -141,7 +144,7 @@ def describe(pattern):
     name = ABILITY_RU.get(pattern['ability'], pattern['ability'])
     if name:
         return name
-    return 'волна: %s ×%d' % (pattern['opponent'] or '?', max(1, pattern['launch']))
+    return _T('волна: %s ×%d') % (pattern['opponent'] or '?', max(1, pattern['launch']))
 
 
 SIDE_LANES = {'left': (0, 1, 2), 'center': (2, 3), 'right': (3, 4, 5)}
@@ -162,12 +165,12 @@ DAMAGE = {'philipstrike': 900, 'tutorialstrike': 300, 'simonStrike': 360, 'simon
 # lane length), tele = telegraphDuration (no damage before it), dps per stage (damage ticks every 0.25 s).
 ZONES = {
     'SlothKillZone': dict(half=1.0, lane=True, tele=0.5, dps=[1000, 2500, 3500, 2000, 3000, 4000, 5000, 6000],
-                          dur=1.4, ru='зона смерти'),
+                          dur=1.4, ru=_T('зона смерти')),
     'SlothPermanentKillZone': dict(half=1.0, lane=True, tele=0.5, dps=[1000, 2500, 3500, 2000, 3000, 4000, 5000, 6000],
-                                   dur=99.0, ru='зона смерти (навсегда)'),
+                                   dur=99.0, ru=_T('зона смерти (навсегда)')),
     'simonFire': dict(half=1.15, lane=True, tele=0.75, dps=[750, 1500, 3000, 4500, 6000, 7500, 1300, 1500],
-                      dur=2.0, ru='огонь по линии'),
-    'slothBlackHole': dict(half=1.0, lane=False, tele=0.0, dps=[0] * 8, dur=3.5, ru='чёрная дыра (тянет)'),
+                      dur=2.0, ru=_T('огонь по линии')),
+    'slothBlackHole': dict(half=1.0, lane=False, tele=0.0, dps=[0] * 8, dur=3.5, ru=_T('чёрная дыра (тянет)')),
 }
 
 

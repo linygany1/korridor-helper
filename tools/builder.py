@@ -13,17 +13,21 @@ from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import ROOT  # noqa: E402
+from i18n import T as _T  # noqa: E402
 SAVE_PATH = os.path.join(os.environ.get('USERPROFILE', ''), 'AppData', 'LocalLow', 'TinyToad', 'KORRIDOR',
                          'SaveFile.data')
 CITIES = ['rome', 'lisbon', 'naples', 'lyon', 'carcassonne', 'constantinople']
-CITY_RU = {'rome': 'Рим', 'lisbon': 'Лиссабон', 'naples': 'Неаполь', 'lyon': 'Лион',
-           'carcassonne': 'Каркассон', 'constantinople': 'Константинополь',
-           'mercs': 'Наёмники', 'mephisto': 'Мефисто'}
+CITY_RU = {'rome': _T('Рим'), 'lisbon': _T('Лиссабон'), 'naples': _T('Неаполь'), 'lyon': _T('Лион'),
+           'carcassonne': _T('Каркассон'), 'constantinople': _T('Константинополь'),
+           'mercs': _T('Наёмники'), 'mephisto': _T('Мефисто')}
 SHOP_ALIAS = {'carcassonne': 'mercs'}   # save calls it Carcassonne, ShopConfig calls it mercs (same items)
 
 
 class Catalog:
-    def __init__(self, root=ROOT, lang_col=8):
+    def __init__(self, root=ROOT, lang_col=None):
+        if lang_col is None:
+            import i18n
+            lang_col = i18n.TEXT_COLUMN.get(i18n.LANG, 1)
         c = json.load(open(os.path.join(root, 'data', 'catalog.json'), encoding='utf-8'))
         self.items = {}
         for i in c['items']:
@@ -56,8 +60,8 @@ class Catalog:
             for k in ('GemName_' + iid.split('_', 1)[1].capitalize(), iid + '_name'):
                 if k in self.text:
                     return self.text[k]
-            return {'gem_armor': 'Камень брони', 'gem_damage': 'Камень урона', 'gem_regen': 'Камень регена',
-                    'gem_reload': 'Камень скорострельности', 'gem_holy': 'Священный камень'}.get(iid, iid)
+            return {'gem_armor': _T('Камень брони'), 'gem_damage': _T('Камень урона'), 'gem_regen': _T('Камень регена'),
+                    'gem_reload': _T('Камень скорострельности'), 'gem_holy': _T('Священный камень')}.get(iid, iid)
         if it['typeName'] == 'trinket' and iid in self.text:
             return self.text[iid].strip()
         return it['itemName']
@@ -257,13 +261,13 @@ def synergies(cat, ids):
         ar = it['associatedRune']
         if ar and ar != iid:
             if ar in owned:
-                out.append(('good', '%s усиливает вашу руну «%s»' % (cat.name(iid), cat.name(ar))))
+                out.append(('good', _T('%s усиливает вашу руну «%s»') % (cat.name(iid), cat.name(ar))))
             else:
-                out.append(('bad', '%s без руны «%s» почти бесполезен' % (cat.name(iid), cat.name(ar))))
+                out.append(('bad', _T('%s без руны «%s» почти бесполезен') % (cat.name(iid), cat.name(ar))))
         for b in it['bonuses']:
             need = R['needs'].get(b['type'])
             if need and S.get(need, 0) <= 0:
-                out.append(('bad', '%s: «%s» не работает без %s' % (cat.name(iid), cat.bonus_text(b),
+                out.append(('bad', _T('%s: «%s» не работает без %s') % (cat.name(iid), cat.bonus_text(b),
                                                                      cat.text.get(need, need).strip())))
     fams = Counter()
     for iid, n in owned.items():
@@ -271,12 +275,12 @@ def synergies(cat, ids):
             fams[f] += n
     for f, n in fams.most_common():
         if n >= 2:
-            out.append(('info', 'Ветка «%s»: %d предм.' % (R['familyNames'].get(f, f), n)))
+            out.append(('info', _T('Ветка «%s»: %d предм.') % (_T(R['familyNames'].get(f, f)), n)))
     for r in runes:
         exts = [i for i, it in cat.items.items() if it['associatedRune'] == r and i != r]
         miss = [e for e in exts if e not in owned]
         if miss:
-            out.append(('tip', 'Для руны «%s» есть камень: %s' % (cat.name(r), ', '.join(cat.name(m) for m in miss))))
+            out.append(('tip', _T('Для руны «%s» есть камень: %s') % (cat.name(r), ', '.join(cat.name(m) for m in miss))))
     return out
 
 
@@ -294,26 +298,26 @@ def rate_offer(cat, ids, ctx, iid, base=None):
     if ar and ar != iid:
         if ar in owned:
             delta += 0.6
-            reasons.append('усиливает вашу руну «%s»' % cat.name(ar))
+            reasons.append(_T('усиливает вашу руну «%s»') % cat.name(ar))
         else:
             delta -= 0.4
-            reasons.append('нет руны «%s»' % cat.name(ar))
+            reasons.append(_T('нет руны «%s»') % cat.name(ar))
     S = totals(cat, ids)
     dead_after = dead_bonuses(totals(cat, list(ids) + [iid]))
     useless = [b for b in it['bonuses'] if b['type'] in dead_after]
     if useless:
-        kind = 'священного' if any('holy' in b['type'].lower() for b in useless) else 'кровавого'
-        reasons.append('не работает без %s эффекта: %s' % (kind, ', '.join(cat.bonus_text(b) for b in useless)))
+        kind = _T('священного') if any('holy' in b['type'].lower() for b in useless) else _T('кровавого')
+        reasons.append(_T('не работает без %s эффекта: %s') % (kind, ', '.join(cat.bonus_text(b) for b in useless)))
     if any(b['type'] in R['special'] and b['type'] not in dead_after for b in it['bonuses']):
-        reasons.append('особый эффект: ценность примерная')
+        reasons.append(_T('особый эффект: ценность примерная'))
     for b in it['bonuses']:
         need = R['needs'].get(b['type'])
         if need:
             if S.get(need, 0) > 0:
-                reasons.append('работает с вашим «%s»' % (cat.text.get(need, need).strip()))
+                reasons.append(_T('работает с вашим «%s»') % (cat.text.get(need, need).strip()))
             else:
                 delta -= 0.15
-                reasons.append('нужно «%s»' % (cat.text.get(need, need).strip()))
+                reasons.append(_T('нужно «%s»') % (cat.text.get(need, need).strip()))
     fam_bonus = 0
     S_after = totals(cat, list(ids) + [iid])
     for f in item_families(cat, iid):
@@ -322,7 +326,7 @@ def rate_offer(cat, ids, ctx, iid, base=None):
         n = sum(c for i, c in owned.items() if f in item_families(cat, i))
         if n:
             fam_bonus += R['weights']['family'] * min(n, 4)
-            reasons.append('%s (%d в сборке)' % (R['familyNames'].get(f, f), n))
+            reasons.append(_T('%s (%d в сборке)') % (_T(R['familyNames'].get(f, f)), n))
     delta += fam_bonus
     price = it['price'] or 0
     gold_eq = price * (R.get('markGoldValue', 60) if it['currencyName'] == 'marks' else 1)
@@ -340,7 +344,7 @@ def choose(cat, ids, ctx, options):
             r = rate_offer(cat, ids, ctx, iid, base)
             r['stats'] = stat_change(cat, ids, ctx, iid)
         else:
-            r = dict(id=iid, name=iid, delta=None, bonuses=[], reasons=['нет в каталоге'], stats='')
+            r = dict(id=iid, name=iid, delta=None, bonuses=[], reasons=[_T('нет в каталоге')], stats='')
         rows.append(r)
     rows.sort(key=lambda r: -(r['delta'] if r['delta'] is not None else -1e9))
     return rows
@@ -356,13 +360,13 @@ def need_text(cat, ids, ctx):
     off_need = off_gain * max(1.0, 1.0 / max(s['kills'], 0.05))
     def_need = def_gain * max(1.0, 30.0 / max(s['body'], 0.5))
     if s['wdiv'] >= 2:
-        return 'Сейчас нужнее: снизить вес (скорострельность делится на %.1f)' % s['wdiv']
+        return _T('Сейчас нужнее: снизить вес (скорострельность делится на %.1f)') % s['wdiv']
     if off_need > def_need * 1.2:
-        return 'Сейчас нужнее: урон и скорострельность (врагов убиваете медленно)'
+        return _T('Сейчас нужнее: урон и скорострельность (врагов убиваете медленно)')
     if def_need > off_need * 1.2:
-        return 'Сейчас нужнее: реген%s (столкновения дорого стоят)' % (
-            ' и броня' if s['armor'] > s['ehp'] * 0.5 else '; броня пока мала против ОЗ врагов')
-    return 'Баланс атаки и живучести ровный'
+        return _T('Сейчас нужнее: реген%s (столкновения дорого стоят)') % (
+            _T(' и броня') if s['armor'] > s['ehp'] * 0.5 else _T('; броня пока мала против ОЗ врагов'))
+    return _T('Баланс атаки и живучести ровный')
 
 
 def stat_change(cat, ids, ctx, iid):
@@ -370,13 +374,13 @@ def stat_change(cat, ids, ctx, iid):
     a = stats(cat, ids, ctx)
     b = stats(cat, list(ids) + [iid], ctx)
     parts = []
-    for key, label, fmt in (('damage', 'урон', '%d'), ('rate', 'выстр/с', '%.2f'), ('shots', 'пуль', '%d'),
-                            ('cannons', 'пушки', '%.0f'), ('hp', 'ОЗ', '%.0f'), ('regen', 'реген', '%.1f'),
-                            ('armor', 'броня', '%d'), ('speed', 'скорость', '%.2f'),
-                            ('body', 'телом/мин', '%.0f')):
+    for key, label, fmt in (('damage', _T('урон'), '%d'), ('rate', _T('выстр/с'), '%.2f'), ('shots', _T('пуль'), '%d'),
+                            ('cannons', _T('пушки'), '%.0f'), ('hp', _T('ОЗ'), '%.0f'), ('regen', _T('реген'), '%.1f'),
+                            ('armor', _T('броня'), '%d'), ('speed', _T('скорость'), '%.2f'),
+                            ('body', _T('телом/мин'), '%.0f')):
         if abs(b[key] - a[key]) > 1e-6:
             parts.append('%s %s→%s' % (label, fmt % a[key], fmt % b[key]))
-    for key, label in (('offense', 'атака'), ('defense', 'живучесть')):
+    for key, label in (('offense', _T('атака')), ('defense', _T('живучесть'))):
         if a[key] and abs(b[key] / a[key] - 1) > 0.001:
             parts.append('%s %+.1f%%' % (label, (b[key] / a[key] - 1) * 100))
     return ', '.join(parts)
@@ -456,10 +460,10 @@ def gate_choice(cat, ids, ctx, options, segment=0, next_options=None):
         kind = item_kind(cat, iid)
         if kind == 'rune':
             r['value'] = r['delta'] * (left + 0.25)            # + boss fight on this floor
-            r['horizon'] = 'до конца этажа (%.0f%% осталось)' % (left * 100)
+            r['horizon'] = _T('до конца этажа (%.0f%% осталось)') % (left * 100)
         else:
             r['value'] = (1 - f) * r['delta'] + f * next_rows[iid]['delta']
-            r['horizon'] = 'до конца забега (этаж %d: %+.0f)' % (stage + 2, next_rows[iid]['delta'])
+            r['horizon'] = _T('до конца забега (этаж %d: %+.0f)') % (stage + 2, next_rows[iid]['delta'])
         out.append(r)
     # look one gate ahead (the game shows two gates): an option is worth its own value plus the best
     # follow-up it makes possible on the next gate (e.g. a rune now and its gem on the next gate)
@@ -579,8 +583,8 @@ def ban_advice(cat, ids, ctx, unlocked=(), banned=(), candidates=None, gates=RUN
 ROOM_CITY = {'CatacombScene_Rome': 'rome', 'CatacombScene_Lisbon': 'lisbon', 'CatacombScene_Naples': 'naples',
              'CatacombScene_Lyon': 'lyon', 'CatacombScene_Constantinople': 'constantinople',
              'CatacombScene_Carcassonne': 'mercs', 'CatacombScene_Paris': 'mephisto'}
-KEY_RU = {1: 'ключ Рим → Лион', 2: 'ключ Клермон → Париж', 3: 'ключ в Лиссабон', 4: 'огонь для двери в Авиньон',
-          5: 'проход на Мальту', 6: 'ключ в Константинополь'}
+KEY_RU = {1: _T('ключ Рим → Лион'), 2: _T('ключ Клермон → Париж'), 3: _T('ключ в Лиссабон'), 4: _T('огонь для двери в Авиньон'),
+          5: _T('проход на Мальту'), 6: _T('ключ в Константинополь')}
 
 
 def room_ru(cat, room):
@@ -588,14 +592,14 @@ def room_ru(cat, room):
         return '?'
     city = room.split('_', 1)[-1]
     if room.startswith('LevelDoor_'):
-        return 'выход ' + {'Cluny': 'Клюни', 'Toulouse': 'Тулуза', 'Marseille': 'Марсель', 'Anagni': 'Ананьи',
-                           'Inab': 'Инаб', 'Sorbonne': 'Сорбонна'}.get(city, city)
-    return {'Rome': 'Рим', 'Lisbon': 'Лиссабон', 'Naples': 'Неаполь', 'Lyon': 'Лион', 'Constantinople': 'Константинополь',
-            'Carcassonne': 'Каркассон (наёмники)', 'Paris': 'Париж (Мефисто)',
-            'Bologna': 'Болонья (бан рун)', 'Clermont': 'Клермон', 'Avignon': 'Авиньон', 'Malta': 'Мальта',
-            'Antioch': 'Антиохия'}.get(city, city)
-    return {'Bologna': 'Болонья (бан рун)', 'Clermont': 'Клермон', 'Avignon': 'Авиньон', 'Malta': 'Мальта',
-            'Antioch': 'Антиохия', 'Paris': 'Париж'}.get(city, city)
+        return _T('выход ') + {'Cluny': _T('Клюни'), 'Toulouse': _T('Тулуза'), 'Marseille': _T('Марсель'), 'Anagni': _T('Ананьи'),
+                           'Inab': _T('Инаб'), 'Sorbonne': _T('Сорбонна')}.get(city, city)
+    return {'Rome': _T('Рим'), 'Lisbon': _T('Лиссабон'), 'Naples': _T('Неаполь'), 'Lyon': _T('Лион'), 'Constantinople': _T('Константинополь'),
+            'Carcassonne': _T('Каркассон (наёмники)'), 'Paris': _T('Париж (Мефисто)'),
+            'Bologna': _T('Болонья (бан рун)'), 'Clermont': _T('Клермон'), 'Avignon': _T('Авиньон'), 'Malta': _T('Мальта'),
+            'Antioch': _T('Антиохия')}.get(city, city)
+    return {'Bologna': _T('Болонья (бан рун)'), 'Clermont': _T('Клермон'), 'Avignon': _T('Авиньон'), 'Malta': _T('Мальта'),
+            'Antioch': _T('Антиохия'), 'Paris': _T('Париж')}.get(city, city)
 
 
 def catacomb_start(cat, stage):
@@ -672,7 +676,7 @@ def catacomb_plan(cat, ids, ctx, room, keys=(), here_offers=()):
             continue
         seen.add(txt)
         if p['need']:
-            txt += '  (нужно: %s)' % ', '.join(KEY_RU.get(k, str(k)) for k in p['need'])
+            txt += _T('  (нужно: %s)') % ', '.join(KEY_RU.get(k, str(k)) for k in p['need'])
         lines.append((txt, not p['need']))
     # shops still ahead on OPEN paths
     ahead = []
@@ -692,10 +696,10 @@ def catacomb_plan(cat, ids, ctx, room, keys=(), here_offers=()):
         here_best = max((r['per1000'] or 0) for r in here) if here else 0.0
         best_next = max(gold_ahead, key=lambda a: a['expected'])
         if best_next['expected'] > 1.25 * here_best + 0.5:
-            verdict = ('Копите: дальше магазин %s, там в среднем %+.1f на 1000 против %+.1f здесь' % (
+            verdict = (_T('Копите: дальше магазин %s, там в среднем %+.1f на 1000 против %+.1f здесь') % (
                 CITY_RU.get(best_next['city'], best_next['city']), best_next['expected'], here_best),
                 best_next)
         elif here:
-            verdict = ('Тратьте здесь: дальше по пути не лучше (%s %+.1f на 1000)' % (
+            verdict = (_T('Тратьте здесь: дальше по пути не лучше (%s %+.1f на 1000)') % (
                 CITY_RU.get(best_next['city'], best_next['city']), best_next['expected']), None)
     return lines, verdict
