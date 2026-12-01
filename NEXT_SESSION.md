@@ -62,6 +62,14 @@
 - Новый релиз: поднять tools/version.py → раздел в CHANGELOG.md → коммит и push → `python tools/make_release.py --publish`.
 - Данные игры (data/, dump/) в git и в релиз не входят: извлекаются у игрока при первом запуске (update_data + extract_text).
 
+## exe-сборка (1.0.2, 2 декабря)
+
+- make_release.py собирает два архива: исходники и -win64 (PyInstaller onedir, ~32 МБ). --no-exe — только исходники.
+- tools/paths.py: ROOT = папка exe (frozen) или проекта; BUNDLE = внутренности exe (selfcheck_index.json).
+- update_data.rebuild() выполняет шаги внутри процесса (в exe нет python.exe).
+- updater: exe берёт ассет с -win64, исходники — без; занятые файлы → .old, cleanup() при старте. Ассет с исходниками загружается первым (старые 1.0.0–1.0.1 берут первый подходящий).
+- `KORRIDOR Helper.exe --selftest` → logs/selftest.txt (numpy, capstone, снимок экрана, данные, процесс расчёта, папка игры).
+
 ## Не сделано из исходных пожеланий
 
 - Нет.
