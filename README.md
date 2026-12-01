@@ -2,6 +2,8 @@
 
 **English** | [Русский](README.ru.md)
 
+<img width="1213" height="1007" alt="Безымянный" src="https://github.com/user-attachments/assets/42771097-89b0-44fa-ba86-ecc157812b9a" />
+
 
 THIS IN EARLY VERSION of this helper, Im kinda bored with this game atm, and  enhancing this software require a lot of self runs to test and fix thing, and i dont know will I work more on this, maybe if someone will be using it and will say directly wha they want \ what to fix.
 
