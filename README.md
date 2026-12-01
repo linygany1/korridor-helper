@@ -1,6 +1,8 @@
 # KORRIDOR Helper
 
 **English** | [Русский](README.ru.md)
+THIS IN EARLY VERSION of this helper, Im kinda bored with this game atm, and  enhancing this software require a lot of self runs to test and fix thing, and i dont know will I work more on this, maybe if someone will be using it and will say directly wha they want \ what to fix
+
 
 A companion for KORRIDOR: a build and shop window plus an overlay on top of the game.
 It marks key enemies, finds catacomb secrets, rates gate and shop choices, suggests where to stand and shows where a boss is about to strike.
