@@ -28,7 +28,7 @@
 
 ## Установка
 
-1. Скачайте `KORRIDOR-Helper-<версия>-win64.zip` со страницы [Releases](https://github.com/linygany1/korridor-helper/releases).
+1. Скачайте `KORRIDOR_Helper-<версия>-win64.zip` со страницы [Releases](https://github.com/linygany1/korridor-helper/releases).
 2. Распакуйте в любую папку (не в папку игры).
 
 **Антивирус.** У exe нет цифровой подписи, и он читает память другой программы (игры). Некоторым антивирусам это не

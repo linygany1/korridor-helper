@@ -30,7 +30,7 @@ Nothing else: the exe build carries everything it needs.
 
 ## Install
 
-1. Download `KORRIDOR-Helper-<version>-win64.zip` from [Releases](https://github.com/linygany1/korridor-helper/releases).
+1. Download `KORRIDOR_Helper-<version>-win64.zip` from [Releases](https://github.com/linygany1/korridor-helper/releases).
 2. Unpack it into any folder (not inside the game folder).
 
 **Antivirus.** The exe is not code-signed and it reads another program's memory (the game's), which some antiviruses

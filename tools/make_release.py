@@ -71,7 +71,7 @@ def exe_zip():
         shutil.copyfile(os.path.join(ROOT, rel), os.path.join(app, rel))
     with open(os.path.join(app, 'version.txt'), 'w', encoding='utf-8') as f:
         f.write(__version__ + '\n')
-    name = 'KORRIDOR-Helper-%s-win64' % __version__
+    name = 'KORRIDOR_Helper-%s-win64' % __version__     # underscore: see updater.check()
     out = os.path.join(ROOT, 'dist', name + '.zip')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for dirpath, _, fns in os.walk(app):
@@ -117,7 +117,7 @@ def notes_for(version):
 
 def publish(zips):
     """GitHub release via the gh CLI: tag v<version>, the archives attached, notes from CHANGELOG.md.
-    The source archive goes first: installs of 1.0.0-1.0.1 take the first matching asset.
+    Old (1.0.0-1.0.1) updaters only match 'korridor-helper': the exe archive's underscore keeps them on the source one.
     Needs `gh auth login` once and config/update.json -> {"repo": "owner/name"}."""
     import json
     repo = json.load(open(os.path.join(ROOT, 'config', 'update.json'), encoding='utf-8')).get('repo')

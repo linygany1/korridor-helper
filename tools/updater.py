@@ -54,9 +54,13 @@ def check(timeout=6):
     if vtuple(ver) <= vtuple(current_version()):
         return None
     # the exe build updates from the -win64 archive, the source install from the plain one
-    asset = next((a for a in rel.get('assets', []) if a['name'].lower().endswith('.zip')
-                  and 'korridor-helper' in a['name'].lower()
-                  and (('-win64' in a['name'].lower()) == FROZEN)), None)
+    # (the exe archive is named KORRIDOR_Helper-...: the 1.0.0-1.0.1 updaters only know "korridor-helper" and must
+    # not pick it; GitHub lists assets by name, so their order cannot be relied on)
+    def norm(n):
+        return n.lower().replace('_', '-')
+    asset = next((a for a in rel.get('assets', []) if norm(a['name']).endswith('.zip')
+                  and 'korridor-helper' in norm(a['name'])
+                  and (('-win64' in norm(a['name'])) == FROZEN)), None)
     if not asset:
         return None
     dig = asset.get('digest') or ''

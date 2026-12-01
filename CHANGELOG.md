@@ -1,7 +1,7 @@
 # Изменения
 
 ## 1.0.2
-- Версия-exe (KORRIDOR-Helper-<версия>-win64.zip): Python ставить не нужно, просто распакуйте и запустите KORRIDOR Helper.exe.
+- Версия-exe (KORRIDOR_Helper-<версия>-win64.zip): Python ставить не нужно, просто распакуйте и запустите KORRIDOR Helper.exe.
 - exe обновляется с GitHub так же, как версия с исходниками.
 - `KORRIDOR Helper.exe --selftest` проверяет программу и пишет результат в logs\selftest.txt.
 
