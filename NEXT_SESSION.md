@@ -55,6 +55,13 @@
 - tools/selfcheck.py: поля из кода есть в метаданных, новые бонусы/атаки без модели, что изменилось (catalog_prev.json). Запускается после пересборки данных и перед make_release (ошибки = нет релиза). Сейчас без оценки: bodySize (Голиаф), highHPDamage (Бронзовый гвоздь).
 - tools/updater.py: GitHub releases (config/update.json → repo), sha256 из digest, KEEP = настройки/журнал/записи/логи. Релиз: поднять tools/version.py, раздел в CHANGELOG.md, `python tools/make_release.py --publish` (нужен gh auth login).
 
+## GitHub
+
+- Репозиторий: https://github.com/linygany1/korridor-helper (публичный), релиз v1.0.0 опубликован.
+- gh установлен (C:\Program Files\GitHub CLI\gh.exe), вход выполнен. Автор коммитов — скрытый адрес 28450967+linygany1@users.noreply.github.com (git config в репозитории).
+- Новый релиз: поднять tools/version.py → раздел в CHANGELOG.md → коммит и push → `python tools/make_release.py --publish`.
+- Данные игры (data/, dump/) в git и в релиз не входят: извлекаются у игрока при первом запуске (update_data + extract_text).
+
 ## Не сделано из исходных пожеланий
 
 - Нет.
