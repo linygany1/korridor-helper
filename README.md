@@ -1,86 +1,101 @@
 # KORRIDOR Helper
 
-Помощник для игры KORRIDOR: окно со сборкой и магазином плюс оверлей поверх игры.
-Показывает, где стоять, куда ударит босс, что брать на воротах и в магазине и куда идти в катакомбах.
-Ведёт журнал забегов.
+**English** | [Русский](README.ru.md)
 
-**Помощник только читает** память игры и её файлы. Он ничего не меняет в игре и в сохранении.
+A companion for KORRIDOR: a build and shop window plus an overlay on top of the game.
+It marks key enemies, finds catacomb secrets, rates gate and shop choices, suggests where to stand and shows where a boss is about to strike.
+It also keeps a journal of your runs.
 
-## Что нужно
+**The helper only reads** the game's memory and files. It never changes anything in the game or in your save.
 
-* Windows 10 или 11.
-* KORRIDOR из Steam.
-* Python 3.11 или новее ([python.org](https://www.python.org/downloads/)). При установке отметьте «Add python.exe to PATH».
+The helper's interface is in Russian for now.
 
-## Установка
+## How much to trust it
 
-1. Распакуйте архив в любую папку.
-2. Один раз запустите `install.bat`. Он поставит нужные библиотеки: pymem, numpy, Pillow, capstone, pefile.
-
-## Запуск
-
-1. Запустите игру в **оконном** режиме или в режиме «окно без рамки». Поверх полноэкранной игры Windows не показывает другие окна.
-2. Запустите `KORRIDOR Helper.bat`.
-3. Помощник сам найдёт игру. Если она обновилась, он заново извлечёт данные из её файлов. Это занимает около минуты.
-
-Если игра запущена от имени администратора, помощник тоже нужно запускать от администратора.
-
-## Обновления
-
-* **Помощника**: при запуске он проверяет на GitHub, нет ли новой версии. Если есть, сверху появляется «Доступна версия X. Нажмите, чтобы обновить». Нажмите: помощник покажет, что нового, скачает и установит обновление и перезапустится. Настройки, журнал и записи сохраняются. Проверку можно выключить на вкладке «Настройки». Помощник обращается только к GitHub и не отправляет никаких данных о вас.
-* **Игры**: после обновления KORRIDOR помощник сам заново извлекает данные из файлов игры и проверяет себя. Если в игре появилось что-то, чего он ещё не умеет оценивать (новые бонусы, новые атаки боссов), сверху будет предупреждение, а подробности в `logs\selfcheck.txt`.
-
-## Клавиши в игре
-
-| Клавиша | Что делает |
+| Feature | Reliability |
 |---|---|
-| F7 | Скрыть или показать оверлей |
-| F8 | Поставить отметку в записи («здесь что-то не так»), чтобы потом найти этот момент |
+| **Key enemy markers** (priests and the gem they drop, golden imps, mark imps) | Works 100%: the data comes straight from the game |
+| **Secret search** in the catacombs (hidden spots, treasures, levers, doors) | Works 100% |
+| **Gate choice** | Works 100% |
+| **Lane choice** ("where to stand", the green frame) | A good hint, but not always the optimal one. Use your own judgement |
+| **Rune choice** (permanent rune, rune bans) | Situational: the rating cannot see everything that matters in a run. **Off by default**; turn it on in the Settings tab only if you want a hint |
+| Everything else (boss attacks, shop, catacomb route) | Estimates based on a model of the game: useful, but can be wrong |
 
-## Окно помощника
+## Requirements
 
-* **Сверху**: сводка сборки (урон, выстрелы в секунду, ОЗ, реген, броня, вес) и что сейчас нужнее.
-* **Выбор**: ворота и руны с оценкой и тем, как изменятся статы. Лучший вариант помечен ★.
-* **Магазин**: товары города, отсортированные по пользе на 1000 золота. Святые и кровавые бонусы оцениваются в ноль, если в сборке нет такого эффекта.
-* **Сборка** и **Синергии**: что у вас есть и что с чем работает.
-* **Журнал**: все забеги. Кнопка «Что работает» показывает, с какими рунами и тринкетами чаще проходили боссов.
-* **Настройки**: включение и выключение каждой функции оверлея (см. ниже). Выбор запоминается.
+* Windows 10 or 11.
+* KORRIDOR on Steam.
+* Python 3.11 or newer ([python.org](https://www.python.org/downloads/)). Tick "Add python.exe to PATH" during installation.
 
-## Оверлей в игре
+## Install
 
-Каждую часть можно выключить на вкладке «Настройки»:
+1. Download `KORRIDOR-Helper-<version>.zip` from [Releases](https://github.com/linygany1/korridor-helper/releases) and unpack it anywhere.
+2. Run `install.bat` once. It installs the libraries the helper needs: pymem, numpy, Pillow, capstone, pefile.
 
-| Настройка | Что показывает |
+## Run
+
+1. Start the game in **windowed** or **borderless window** mode. Windows does not show other windows on top of an exclusive fullscreen game.
+2. Run `KORRIDOR Helper.bat`.
+3. On the first start the helper finds the game and extracts the data it needs (item catalog, texts) from the game files. This takes up to a minute and happens again after each game update.
+
+If the game runs as administrator, run the helper as administrator too.
+
+## Updates
+
+* **The helper**: on start it checks GitHub for a newer version. If there is one, a line at the top says "Доступна версия X" (version X available). Click it: the helper shows what is new, downloads and verifies the update, and restarts. Your settings, journal and recordings are kept. You can turn the check off in the Settings tab. The helper only contacts GitHub and sends nothing about you.
+* **The game**: after a KORRIDOR update the helper re-extracts its data and checks itself. If the game gained something the helper cannot rate yet (new bonuses, new boss attacks), a warning appears at the top with details in `logs\selfcheck.txt`.
+
+## Keys in game
+
+| Key | Action |
 |---|---|
-| Совет, где стоять | зелёная рамка на полу; «УЙДИ», если на текущей линии смерть |
-| Ключевые цели | рамки на жрецах (какой камень выпадет), золотых импах и импах метки |
-| Лучи к целям | линия от героя к каждой ключевой цели с номером линии и расстоянием |
-| Линии и где стою | разметка шести линий, подсветка вашей линии, кольцо под героем |
-| Опасности | огонь на полу, стрелы, радиус взрыва тролля |
-| Советы на воротах | какие ворота взять |
-| Прозрение | сколько ещё длится ускорение от статуи |
-| Подробный режим | всё сразу: кого можно забрать телом, цена каждой линии |
-| Атаки боссов | куда и через сколько ударит босс, кто выйдет из босса, сжимающиеся стены |
-| Магазин | оценка товаров на прилавке, что в наперстках, какой камень отдать |
-| Выбор и бан рун | постоянная руна на следующий этаж, какую руну забанить, какую выбрать |
-| Маршрут по катакомбам | куда ведут двери, какие нужны ключи, тратить здесь или копить на следующий магазин |
-| Секреты и клады | тайники в текущей комнате и клады забега |
-| Записывать уровни | кадры и снимки экрана в `recordings\` для разбора ошибок |
-| Журнал забегов | `runs\journal.json` |
+| F7 | Hide or show the overlay |
+| F8 | Put a bookmark into the recording ("something is wrong here") so the moment is easy to find later |
 
-На паузе оверлей скрывается.
+## The helper window
 
-## Где что лежит
+* **Top**: build summary (damage, shots per second, HP, regen, armor, weight) and what the build needs most right now.
+* **Choice**: gates and runes with a rating and how your stats would change. The best option is marked ★.
+* **Shop**: the city's items sorted by value per 1000 gold. Holy and blood bonuses are rated zero when your build has no holy or blood effect.
+* **Build** and **Synergies**: what you have and what works with what.
+* **Journal**: all runs. "Что работает" (what works) shows which runes and trinkets got past bosses more often.
+* **Settings**: turn every overlay feature on or off (see below). Your choice is remembered.
 
-* `config\overlay.json`: ваши настройки.
-* `config\build_rules.json`: веса оценки сборки, их можно менять.
-* `config\game_path.txt` (создайте сами, если нужно): путь к папке игры, где лежит `GameAssembly.dll`. Нужен, только если помощник не нашёл игру сам.
-* `runs\journal.json`: журнал забегов.
-* `recordings\`: записи уровней. Их можно удалять, на работу это не влияет.
-* `logs\`: что помощник прочитал из игры и ошибки. Пришлите эту папку, если что-то работает не так.
+## The in-game overlay
 
-## Если не работает
+Each part can be switched off in the Settings tab:
 
-* **Окно открылось, но пишет «забег не идёт», хотя вы в уровне**: игра обновилась. Закройте помощник и запустите снова, он пересоберёт данные. Подробности в `logs\helper_crash.txt`.
-* **Нет оверлея**: игра должна быть в оконном режиме и в фокусе. Проверьте галочку «оверлей в игре (F7)» и файл `logs\overlay_errors.txt`.
-* **Не нашлась игра**: впишите путь к её папке в `config\game_path.txt`.
+| Setting | What it shows |
+|---|---|
+| Where to stand | green frame on the floor; "УЙДИ" (move) when your current lane is deadly |
+| Key targets | frames on priests (with the gem they drop), golden imps and mark imps |
+| Rays to targets | a line from the hero to each key target, with its lane and distance |
+| Lanes | the six lanes on the floor, your lane highlighted, a ring under the hero |
+| Hazards | fire on the floor, arrows, troll blast radius |
+| Gate advice | which gate to take |
+| Epiphany | how long the statue's fire-rate boost still lasts |
+| Detailed mode | everything at once: who you can take with your body, the cost of every lane |
+| Boss attacks | where and when the boss strikes, who comes out of the boss, closing walls |
+| Shop | ratings on the counter, what is under the cups, which gem to give away |
+| Rune choice and bans | permanent rune for the next floor, which rune to ban (off by default) |
+| Catacomb route | where the doors lead, which keys you need, spend here or save for the next shop |
+| Secrets and treasures | hidden spots in the current room and the run's treasures |
+| Record levels | frames and screenshots in `recordings\` for analysing mistakes |
+| Run journal | `runs\journal.json` |
+
+The overlay hides while the game is paused.
+
+## Files
+
+* `config\overlay.json`: your settings.
+* `config\build_rules.json`: the weights used to rate builds; you can tune them.
+* `config\game_path.txt` (create it if needed): the game folder, the one with `GameAssembly.dll`. Only needed if the helper does not find the game by itself.
+* `runs\journal.json`: the run journal.
+* `recordings\`: level recordings. Safe to delete.
+* `logs\`: what the helper read from the game, and errors. Send this folder if something does not work.
+
+## Troubleshooting
+
+* **The window opens but says the run is not going ("забег не идёт") while you are in a level**: the game was updated. Close the helper and start it again, it will rebuild its data. Details in `logs\helper_crash.txt`.
+* **No overlay**: the game must be windowed and in focus. Check the "оверлей в игре (F7)" box and `logs\overlay_errors.txt`.
+* **The game was not found**: put the path to its folder into `config\game_path.txt`.

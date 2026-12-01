@@ -35,7 +35,7 @@ LANE_EDGE, LANE_NUM, LANE_ME = '#8a8a94', '#b0b0b8', '#3fa7c4'
 GREEN, RED, YEL, WHITE, DIM, CYAN = '#7bd88f', '#ff5c5c', '#ffcc66', '#f0f0f0', '#a0a0a8', '#7fe3ff'
 # feature switches: name -> default (the helper window's Settings tab, saved in config/overlay.json)
 DEFAULT_OPTS = dict(detail=False, lanes=True, rays=True, advice=True, targets=True, hazards=True, boss=True,
-                    gates=True, epiphany=True, runes=True, shop=True, route=True, secrets=True, record=True, journal=True, update=True)
+                    gates=True, epiphany=True, runes=False, shop=True, route=True, secrets=True, record=True, journal=True, update=True)
 HOTKEY_VK = 0x76                    # F7: show / hide the overlay in game
 CUP_RU = {0: 'урон', 1: 'скорострельность', 2: 'реген', 3: 'броня', 4: 'священный'}
 SECRET_CLASSES = {'CatacombsSecretTrivia': ('тайна', '#ff9cf0'), 'CatacombsUniqueObject': ('предмет', '#ffd84a'),

@@ -15,7 +15,7 @@ from version import __version__  # noqa: E402
 TOOLS = ['build_helper', 'builder', 'runlog', 'esp', 'live', 'memreader', 'unitynative', 'overlay', 'recorder', 'sim',
          'boss', 'heapscan', 'update_data', 'gamepath', 'selfcheck', 'updater', 'il2cpp_code', 'dump_metadata', 'extract_catalog', 'extract_text',
          'player_settings', 'unity_assets', 'version']
-FILES = ['KORRIDOR Helper.bat', 'install.bat', 'README.md', 'CHANGELOG.md', 'requirements.txt', 'config/build_rules.json',
+FILES = ['KORRIDOR Helper.bat', 'install.bat', 'README.md', 'README.ru.md', 'CHANGELOG.md', 'requirements.txt', 'config/build_rules.json',
          'config/update.json']
 # no game data in the release: catalog, texts and address cache are extracted from the player's own game on first run
 EMPTY_DIRS = ['logs', 'runs', 'recordings', 'dump', 'data']
