@@ -14,7 +14,8 @@ import os
 import re
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import ROOT  # noqa: E402
 TOOLS = os.path.join(ROOT, 'tools')
 sys.path.insert(0, TOOLS)
 
@@ -23,8 +24,36 @@ FIELD_RE = [re.compile(r"\b(?:num|ptr|off|static|fields)\(\s*[^,()]*,?\s*'(\w+)'
 SKIP_CLASSES = {'ItemConfig'}            # read through learned subclasses as well; checked via the catalog
 
 
-def used_fields():
+def _index():
+    """Packed with the exe (no .py sources there): fields and bonus names scanned at build time."""
+    from paths import BUNDLE
+    try:
+        return json.load(open(os.path.join(BUNDLE, 'selfcheck_index.json'), encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+
+
+def _sources(names):
+    return ''.join(open(os.path.join(TOOLS, n), encoding='utf-8').read() for n in names
+                   if os.path.exists(os.path.join(TOOLS, n)))
+
+
+def _bonus_from_source(src):
+    return set(re.findall(r"S\[\s*'(\w+)'\s*\]", src)) | set(re.findall(r"S\.get\(\s*'(\w+)'", src))
+
+
+def write_index(path):
+    """Build step: save what the checks would scan from the sources."""
+    json.dump(dict(fields=sorted(used_fields(force_source=True)),
+                   bonus=sorted(_bonus_from_source(_sources(('builder.py', 'sim.py'))))),
+              open(path, 'w', encoding='utf-8'))
+
+
+def used_fields(force_source=False):
     """(Class, field) pairs the runtime code reads, scanned from the source (dev tools excluded)."""
+    if not force_source and not glob.glob(os.path.join(TOOLS, '*.py')):
+        idx = _index()
+        return {tuple(p) for p in idx['fields']} if idx else set()
     pairs = set()
     for p in glob.glob(os.path.join(TOOLS, '*.py')):
         src = open(p, encoding='utf-8').read()
@@ -56,9 +85,8 @@ def has_field(types, cls, field):
 
 def known_bonus_types(cat):
     """Bonus types the scoring understands: read in stats()/sim, valued as special effects, or linked by rules."""
-    src = open(os.path.join(TOOLS, 'builder.py'), encoding='utf-8').read() + \
-        open(os.path.join(TOOLS, 'sim.py'), encoding='utf-8').read()
-    known = set(re.findall(r"S\[\s*'(\w+)'\s*\]", src)) | set(re.findall(r"S\.get\(\s*'(\w+)'", src))
+    src = _sources(('builder.py', 'sim.py'))
+    known = _bonus_from_source(src) if src else set((_index() or {}).get('bonus', []))
     R = cat.rules
     known |= set(R.get('special', {})) | set(R.get('needs', {})) | set(R.get('gemBuffTarget', {}))
     import builder as B
@@ -176,6 +204,9 @@ def save(res):
 if __name__ == '__main__':
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
+    if '--index' in sys.argv:
+        write_index(sys.argv[sys.argv.index('--index') + 1])
+        sys.exit(0)
     r = run(live='--live' in sys.argv)
     save(r)
     print(report(r))

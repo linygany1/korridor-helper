@@ -5,10 +5,10 @@ PlayerSettings and the class-slot cache. Usage: python tools/update_data.py [--f
 """
 import json
 import os
-import subprocess
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import ROOT  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gamepath  # noqa: E402
 GAME = gamepath.find() or ''
@@ -34,31 +34,45 @@ def rebuild():
     if os.path.exists(cur):
         import shutil
         shutil.copyfile(cur, os.path.join(ROOT, 'data', 'catalog_prev.json'))
-    py = sys.executable
-    tools = os.path.join(ROOT, 'tools')
-    steps = [
-        [py, '-I', os.path.join(tools, 'dump_metadata.py'),
-         os.path.join(DATA, 'il2cpp_data', 'Metadata', 'global-metadata.dat'), os.path.join(ROOT, 'dump')],
-        [py, '-I', os.path.join(tools, 'extract_catalog.py'), DATA, os.path.join(ROOT, 'dump', 'types.json'),
-         os.path.join(ROOT, 'data', 'catalog.json')],
-        [py, '-I', os.path.join(tools, 'player_settings.py'), DATA, os.path.join(ROOT, 'dump', 'types.json'),
-         os.path.join(ROOT, 'data', 'player_settings.json')],
-        [py, '-I', os.path.join(tools, 'extract_text.py'), DATA,
-         os.path.join(ROOT, 'data', 'text_KORRIDOR_Textual_Content.csv')],
-        [py, os.path.join(tools, 'memreader.py'), '--rebuild-only'],
-    ]
-    os.makedirs(os.path.join(ROOT, 'data'), exist_ok=True)
-    # the address-cache step disassembles with capstone, which may live in the user site-packages: pass the
-    # folders this process can import from (a .bat launch does not always add the user site by itself)
-    env = dict(os.environ)
-    env['PYTHONPATH'] = os.pathsep.join(p for p in sys.path if p and 'site-packages' in p)
-    for s in steps:
-        r = subprocess.run(s, cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                           text=True, errors='replace')
-        if r.returncode:
-            name = os.path.basename(s[2] if s[1] == '-I' else s[1])
-            raise RuntimeError('%s failed: %s' % (name, (r.stderr or '').strip()[-800:]))
+    # every step runs inside this process: an exe build has no separate python.exe to start scripts with
+    import contextlib
+    import io
+    import json as _json
+    import traceback
+    dump_dir = os.path.join(ROOT, 'dump')
+    data_dir = os.path.join(ROOT, 'data')
+    types_json = os.path.join(dump_dir, 'types.json')
+    os.makedirs(data_dir, exist_ok=True)
 
+    def metadata():
+        import dump_metadata
+        dump_metadata.main(os.path.join(DATA, 'il2cpp_data', 'Metadata', 'global-metadata.dat'), dump_dir)
+
+    def catalog():
+        import extract_catalog
+        extract_catalog.main(DATA, types_json, os.path.join(data_dir, 'catalog.json'))
+
+    def settings():
+        import player_settings
+        res = player_settings.decode(DATA, types_json)
+        with open(os.path.join(data_dir, 'player_settings.json'), 'w', encoding='utf-8') as f:
+            _json.dump(res, f, indent=1)
+
+    def text():
+        import extract_text
+        extract_text.main(DATA, os.path.join(data_dir, 'text_KORRIDOR_Textual_Content.csv'))
+
+    def slots():
+        import memreader
+        memreader.build_slot_cache()
+
+    for name, step in (('dump_metadata', metadata), ('extract_catalog', catalog), ('player_settings', settings),
+                       ('extract_text', text), ('memreader slots', slots)):
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):          # the steps print progress for the console
+                step()
+        except BaseException as ex:                                   # SystemExit included
+            raise RuntimeError('%s failed: %s' % (name, ''.join(traceback.format_exception_only(type(ex), ex)).strip()))
 
 if __name__ == '__main__':
     if '--force' in sys.argv or outdated():

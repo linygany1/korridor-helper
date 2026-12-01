@@ -7,9 +7,11 @@ import ctypes
 import gzip
 import json
 import os
+import sys
 import time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import ROOT  # noqa: E402
 VK_F8 = 0x77
 
 

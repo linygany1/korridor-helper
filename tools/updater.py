@@ -17,7 +17,8 @@ import tempfile
 import urllib.request
 import zipfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import ROOT, FROZEN  # noqa: E402
 CFG = os.path.join(ROOT, 'config', 'update.json')
 KEEP = ('config/overlay.json', 'config/game_path.txt', 'config/update.json', 'runs/', 'recordings/', 'logs/')
 UA = {'User-Agent': 'KORRIDOR-Helper-updater', 'Accept': 'application/vnd.github+json'}
@@ -52,8 +53,10 @@ def check(timeout=6):
     ver = (rel.get('tag_name') or '').lstrip('vV')
     if vtuple(ver) <= vtuple(current_version()):
         return None
+    # the exe build updates from the -win64 archive, the source install from the plain one
     asset = next((a for a in rel.get('assets', []) if a['name'].lower().endswith('.zip')
-                  and 'korridor-helper' in a['name'].lower()), None)
+                  and 'korridor-helper' in a['name'].lower()
+                  and (('-win64' in a['name'].lower()) == FROZEN)), None)
     if not asset:
         return None
     dig = asset.get('digest') or ''
@@ -86,9 +89,11 @@ def apply(info, progress=None):
     names = [n for n in z.namelist() if not n.endswith('/')]
     top = os.path.commonprefix([n.split('/', 1)[0] + '/' for n in names]) if names else ''
     files = {n[len(top):]: n for n in names if n.startswith(top)} if top.endswith('/') else {n: n for n in names}
-    if 'tools/build_helper.py' not in files or 'tools/version.py' not in files:
+    main_file, ver_file = (('KORRIDOR Helper.exe', 'version.txt') if FROZEN else
+                           ('tools/build_helper.py', 'tools/version.py'))
+    if main_file not in files or ver_file not in files:
         raise RuntimeError('в архиве нет помощника')
-    ver_src = z.read(files['tools/version.py']).decode('utf-8', 'replace')
+    ver_src = z.read(files[ver_file]).decode('utf-8', 'replace')
     if info['version'] not in ver_src:
         raise RuntimeError('версия в архиве не совпадает с релизом')
     # stage everything first, then swap in: a failed download never leaves a half-updated program
@@ -113,15 +118,40 @@ def apply(info, progress=None):
                 rel = os.path.relpath(src, stage)
                 dst = os.path.join(ROOT, rel)
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copyfile(src, dst)
+                try:
+                    shutil.copyfile(src, dst)
+                except PermissionError:
+                    # the running exe and its loaded DLLs cannot be overwritten, but they can be renamed:
+                    # the old copy is moved aside and deleted at the next start (cleanup())
+                    old = dst + '.old'
+                    if os.path.exists(old):
+                        os.remove(old)
+                    os.replace(dst, old)
+                    shutil.copyfile(src, dst)
                 replaced.append(rel)
         return replaced
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
 
+def cleanup():
+    """Remove files moved aside by an update (they were in use then). Called at start."""
+    for dirpath, _, fns in os.walk(ROOT):
+        if any(part in dirpath for part in ('recordings', 'runs', 'logs')):
+            continue
+        for fn in fns:
+            if fn.endswith('.old'):
+                try:
+                    os.remove(os.path.join(dirpath, fn))
+                except OSError:
+                    pass
+
+
 def restart():
     """Start the helper again (detached) - the caller then closes itself."""
+    if FROZEN:
+        subprocess.Popen([sys.executable], cwd=ROOT, creationflags=0x00000008 | 0x00000200)
+        return
     exe = sys.executable
     if exe.lower().endswith('python.exe') and os.path.exists(exe[:-10] + 'pythonw.exe'):
         exe = exe[:-10] + 'pythonw.exe'

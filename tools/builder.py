@@ -8,9 +8,11 @@ import json
 import math
 import re
 import os
+import sys
 from collections import Counter, defaultdict
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import ROOT  # noqa: E402
 SAVE_PATH = os.path.join(os.environ.get('USERPROFILE', ''), 'AppData', 'LocalLow', 'TinyToad', 'KORRIDOR',
                          'SaveFile.data')
 CITIES = ['rome', 'lisbon', 'naples', 'lyon', 'carcassonne', 'constantinople']

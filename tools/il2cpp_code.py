@@ -152,11 +152,12 @@ def annotate(code, ins, names):
 MEMOFF = re.compile(r'\[r[a-z0-9]+ \+ (0x[0-9a-f]+)\]')
 SETTINGS = {}
 BONUS = {}
-_cat = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'catalog.json')
+from paths import ROOT as _ROOT  # noqa: E402
+_cat = os.path.join(_ROOT, 'data', 'catalog.json')
 if os.path.exists(_cat):
     import json as _j
     BONUS = {int(k): v for k, v in _j.load(open(_cat, encoding='utf-8'))['enums']['BonusType'].items()}
-_ps = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'player_settings.json')
+_ps = os.path.join(_ROOT, 'data', 'player_settings.json')
 if os.path.exists(_ps):
     import json
     SETTINGS = {v['off']: (k, v['value']) for k, v in json.load(open(_ps, encoding='utf-8')).items()}

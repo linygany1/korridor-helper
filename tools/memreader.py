@@ -26,7 +26,8 @@ _TLS = threading.local()   # small reusable read buffers, one set per thread (th
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import ROOT  # noqa: E402
 SLOTS_CACHE = os.path.join(ROOT, 'data', 'klass_slots.json')
 KLASS_NAME, KLASS_NS, KLASS_PARENT, KLASS_FIELDS, KLASS_STATICS = 0x10, 0x18, 0x58, 0x80, 0xb8
 FI_SIZE = 0x20

@@ -12,3 +12,4 @@ __pycache__/
 # extracted from the game on the player's machine (not ours to redistribute)
 data/
 dump/
+build/

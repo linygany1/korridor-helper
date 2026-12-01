@@ -16,7 +16,8 @@ from collections import Counter, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import builder as B  # noqa: E402
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import ROOT  # noqa: E402
 PATH = os.path.join(ROOT, 'runs', 'journal.json')
 BOSS_SEGMENT = 31
 RESULT_RU = {'defeat': 'смерть', 'quit': 'выход', 'unknown': '?', 'active': 'идёт'}

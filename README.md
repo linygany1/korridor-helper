@@ -23,20 +23,30 @@ The helper's interface is in Russian for now.
 
 ## Requirements
 
-* Windows 10 or 11.
+* Windows 10 or 11 (64-bit).
 * KORRIDOR on Steam.
-* Python 3.11 or newer ([python.org](https://www.python.org/downloads/)). Tick "Add python.exe to PATH" during installation.
+
+Nothing else: the exe build carries everything it needs.
 
 ## Install
 
-1. Download `KORRIDOR-Helper-<version>.zip` from [Releases](https://github.com/linygany1/korridor-helper/releases) and unpack it anywhere.
-2. Run `install.bat` once. It installs the libraries the helper needs: pymem, numpy, Pillow, capstone, pefile.
+1. Download `KORRIDOR-Helper-<version>-win64.zip` from [Releases](https://github.com/linygany1/korridor-helper/releases).
+2. Unpack it into any folder (not inside the game folder).
+
+**Antivirus.** The exe is not code-signed and it reads another program's memory (the game's), which some antiviruses
+dislike. If yours blocks it, add the helper's folder to its exceptions, or use the source build below.
+
+**Source build** (for those who prefer to read the code): download `KORRIDOR-Helper-<version>.zip` (without `-win64`),
+install Python 3.11+ from [python.org](https://www.python.org/downloads/) with "Add python.exe to PATH" ticked, run
+`install.bat` once, then start `KORRIDOR Helper.bat` instead of the exe.
 
 ## Run
 
-1. Start the game in **windowed** or **borderless window** mode. Windows does not show other windows on top of an exclusive fullscreen game.
-2. Run `KORRIDOR Helper.bat`.
-3. On the first start the helper finds the game and extracts the data it needs (item catalog, texts) from the game files. This takes up to a minute and happens again after each game update.
+1. Start the game in **windowed** or **borderless window** mode. Windows does not show other windows on top of an
+   exclusive fullscreen game.
+2. Run `KORRIDOR Helper.exe`.
+3. On the first start the helper finds the game and extracts the data it needs (item catalog, texts) from the game
+   files. A small window says so; it takes up to a minute and happens again after each game update.
 
 If the game runs as administrator, run the helper as administrator too.
 
@@ -99,3 +109,5 @@ The overlay hides while the game is paused.
 * **The window opens but says the run is not going ("забег не идёт") while you are in a level**: the game was updated. Close the helper and start it again, it will rebuild its data. Details in `logs\helper_crash.txt`.
 * **No overlay**: the game must be windowed and in focus. Check the "оверлей в игре (F7)" box and `logs\overlay_errors.txt`.
 * **The game was not found**: put the path to its folder into `config\game_path.txt`.
+* **Something else**: run `KORRIDOR Helper.exe --selftest`. It checks the helper's parts and writes the result to
+  `logs\selftest.txt`; send that file together with the `logs` folder.

@@ -732,6 +732,48 @@ class App:
         self.offer_info.config(text=txt, fg=FG)
 
 
+def selftest():
+    """`KORRIDOR Helper.exe --selftest`: check the parts an exe build can lose (worker process, numpy, capstone,
+    screenshots, game path) and write logs/selftest.txt. For diagnosing a player's machine."""
+    import traceback
+    out = []
+
+    def step(name, fn):
+        try:
+            out.append('OK   %s: %s' % (name, fn()))
+        except Exception as ex:
+            out.append('FAIL %s: %s' % (name, ''.join(traceback.format_exception_only(type(ex), ex)).strip()))
+    step('version', lambda: __import__('version').__version__)
+    step('numpy', lambda: __import__('numpy').__version__)
+    step('capstone', lambda: __import__('capstone').__version__)
+    step('screenshot', lambda: 'size %s' % (__import__('PIL.ImageGrab', fromlist=['x']).grab((0, 0, 8, 8)).size,))
+
+    def data():
+        import update_data
+        if update_data.outdated():
+            update_data.rebuild()
+            return 'extracted from the game'
+        return 'up to date'
+    step('game data', data)
+
+    def planner():
+        import concurrent.futures as CF
+        import multiprocessing as MP
+        import sim as SIM
+        st = B.stats(B.Catalog(), [], dict(stage=0))
+        en = [dict(ptr=i, name='Imp', pos=(SIM.LANE_X[i % 6], 0.0, 10.0 + i), hp=30, maxhp=30, slot=i % 6, vz=-6.0,
+                   boss=False, size=1, money=0, troll=False, item=None, value=0.15, urgent=None) for i in range(120)]
+        with CF.ProcessPoolExecutor(max_workers=1, mp_context=MP.get_context('spawn')) as ex:
+            best, res = ex.submit(SIM.choose_spot, en, [], st, B.Catalog().settings, 900, 0.0, 0.0).result(timeout=60)
+        return 'worker process answered, best x=%.2f' % best['x']
+    step('planner worker', planner)
+    step('game folder', lambda: __import__('gamepath').find())
+    d = os.path.join(B.ROOT, 'logs')
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, 'selftest.txt'), 'w', encoding='utf-8') as f:
+        f.write(time.strftime('%Y-%m-%d %H:%M:%S\n') + '\n'.join(out) + '\n')
+
+
 def main():
     # log every kind of crash: Python errors in callbacks/threads and hard native crashes
     import faulthandler
@@ -805,4 +847,14 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    import multiprocessing
+    multiprocessing.freeze_support()      # the exe build: worker processes (planner) start through this same exe
+    try:
+        import updater
+        updater.cleanup()                 # files moved aside by the last update
+    except Exception:
+        pass
+    if '--selftest' in sys.argv:
+        selftest()
+    else:
+        main()

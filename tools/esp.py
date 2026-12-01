@@ -605,7 +605,9 @@ class Esp:
                 self.sim_last = fut.result()
                 self.plan_ms = (now - self.plan_sent) * 1000
             except Exception:
-                self.planner = None                       # worker died: fall back to inline planning
+                # worker died: try a fresh one, and after repeated failures plan inline for good
+                self.plan_fail = getattr(self, 'plan_fail', 0) + 1
+                self.planner = None if self.plan_fail < 3 else False
             fut = self.plan_future = None
         if self.sim_last is None or self.planner is False:
             self.sim_last = SIM.choose_spot(*job)         # first frame, or no worker process available

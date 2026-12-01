@@ -5,9 +5,11 @@ Read-only: looks at files, the registry and the process image path, never touche
 """
 import ctypes
 import os
+import sys
 import re
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import ROOT  # noqa: E402
 OVERRIDE = os.path.join(ROOT, 'config', 'game_path.txt')
 _cache = None
 
