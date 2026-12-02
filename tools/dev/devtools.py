@@ -2,6 +2,8 @@
 
 F9  to the boss: MainManager.currentSegment = 31; LevelManager spawns the boss once by itself.
 F10 invincibility: the game's own static flag Player.invincible (Player.TakeDamage returns early).
+F11 finish the boss: every boss on screen gets 1 HP (OpponentHealth.hp), the next shot kills it and the game
+    counts a normal win (boss phases are timed, death is checked on hp <= 0) - handy for testing the shop.
 F6  fast-forward x10: Time.timeScale (what the developers' debug fast-forward does). Turns itself off near the
     boss, on choices / pause and at low HP.
 Runs on its own (separate small window); the helper itself stays read-only.
@@ -19,7 +21,7 @@ import live as L  # noqa: E402
 import timescale as TS  # noqa: E402
 
 BOSS_SEGMENT = 31
-VK_F6, VK_F9, VK_F10 = 0x75, 0x78, 0x79
+VK_F6, VK_F9, VK_F10, VK_F11 = 0x75, 0x78, 0x79, 0x7A
 BG, FG, DIM, RED, GREEN, YEL = '#16161a', '#e6e6e6', '#8a8a94', '#ff6b6b', '#7bd88f', '#ffcc66'
 
 
@@ -34,16 +36,18 @@ class DevTools:
         self.msg = 'жду игру…'
         root.title('KORRIDOR: тестовые клавиши (меняют память игры)')
         root.configure(bg=BG)
-        root.geometry('460x210')
+        root.geometry('560x210')
         root.attributes('-topmost', True)
         tk.Label(root, text='ТОЛЬКО ДЛЯ ТЕСТОВ: эти клавиши меняют память игры', bg=BG, fg=RED,
                  font=('Segoe UI', 10, 'bold')).pack(pady=(8, 2))
-        tk.Label(root, text='F9 — к боссу этажа    F10 — бессмертие    F6 — ускорение ×10', bg=BG, fg=FG).pack()
+        tk.Label(root, text='F9 — к боссу    F11 — добить босса    F10 — бессмертие    F6 — ускорение ×10', bg=BG,
+                 fg=FG).pack()
         self.state = tk.Label(root, text='', bg=BG, fg=DIM, justify='left', font=('Consolas', 10))
         self.state.pack(pady=6)
         row = tk.Frame(root, bg=BG)
         row.pack()
-        for text, fn in (('К боссу (F9)', self.to_boss), ('Бессмертие (F10)', self.toggle_god),
+        for text, fn in (('К боссу (F9)', self.to_boss), ('Добить босса (F11)', self.finish_boss),
+                         ('Бессмертие (F10)', self.toggle_god),
                          ('Ускорение (F6)', self.toggle_fast)):
             tk.Button(row, text=text, bg='#2a2a32', fg=FG, relief='flat', activebackground='#3a3a48',
                       command=fn).pack(side='left', padx=4)
@@ -77,6 +81,39 @@ class DevTools:
             self.msg = 'F9: сегмент %d → %d, босс должен появиться' % (seg, BOSS_SEGMENT)
         else:
             self.msg = 'F9: только во время игры на уровне'
+
+    def bosses(self):
+        """MainManager.currentBoss plus every active opponent whose class is a boss (Philip & Joan are two)."""
+        g = self.g
+        out = []
+        mm = self.lv.singleton('MainManager')
+        b = g.ptr(mm, 'MainManager', 'currentBoss') if mm else 0
+        if b:
+            out.append(b)
+        om = self.lv.singleton('OpponentsManager')
+        for p in (g.list_ptrs(g.ptr(om, 'OpponentsManager', 'activeOpponents')) if om else []):
+            if p and p not in out and (g.learn(p) or '').startswith('OpponentBehavior_Boss'):
+                out.append(p)
+        return out
+
+    def finish_boss(self):
+        st = self.read()
+        g = self.g
+        done = 0
+        if st.get('in_level') and st.get('started') and st.get('boss'):
+            for b in self.bosses():
+                bc = g.learn(b) or 'OpponentBehavior_Boss'     # subclass: its field table includes the parent's
+                h = g.ptr(b, bc, 'health')
+                hc = (g.learn(h) or 'OpponentHealth') if h else None
+                off = g.off(hc, 'hp') if hc else None
+                if not h or off is None:
+                    continue
+                hp = g.num(h, hc, 'hp', 'f') or 0
+                if hp > 1:
+                    g.pm.write_float(h + off, 1.0)
+                    done += 1
+        self.msg = ('F11: у босса 1 ОЗ, добейте выстрелом' if done else
+                    'F11: только в бою с боссом (босс должен появиться)')
 
     def toggle_god(self):
         st = self.read()
@@ -115,6 +152,8 @@ class DevTools:
             self.to_boss()
         if self.pressed(VK_F10):
             self.toggle_god()
+        if self.pressed(VK_F11):
+            self.finish_boss()
         if self.pressed(VK_F6):
             self.toggle_fast()
         playing = st.get('in_level') and st.get('started') and st.get('state') == 'play'
