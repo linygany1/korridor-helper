@@ -118,6 +118,11 @@ class DevTools:
         self.apply_boss_hp(st)
 
     def apply_boss_hp(self, st):
+        if getattr(self, 'boss_armed', False) and st.get('state') in ('win', 'choosePermanentRune') or                 getattr(self, 'boss_armed', False) and not st.get('in_level'):
+            self.boss_armed = False                   # the fight is over
+            self.msg = 'F11: босс побеждён'
+            self.log('F11 done: state=%s' % st.get('state'))
+            return
         if not getattr(self, 'boss_armed', False) or st.get('state') != 'boss':
             return
         g = self.g
@@ -147,7 +152,8 @@ class DevTools:
             self.log('F11 state=%s boss=%s before hp/disp=%s after hp=%s disp=%s' % (
                 st.get('state'), hex(b), before, hp, doff is not None and g.num(h, hc, 'displayedHP', 'f')))
         if done:
-            self.boss_armed = False
+            # stay armed for the whole fight: a boss can get its HP back once (seen: hp 0 -> 15000 at once),
+            # so 1 HP is written again until the game says "win"
             self.msg = 'F11: у босса 1 ОЗ (%s), добейте выстрелом' % ', '.join('%.0f' % x for x in left)
         elif left:
             self.msg = 'F11: запись не удержалась (ОЗ %s), пробую ещё' % ', '.join('%.0f' % x for x in left)
