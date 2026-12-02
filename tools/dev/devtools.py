@@ -36,7 +36,7 @@ class DevTools:
         self.msg = 'жду игру…'
         root.title('KORRIDOR: тестовые клавиши (меняют память игры)')
         root.configure(bg=BG)
-        root.geometry('560x210')
+        root.geometry('620x210')
         root.attributes('-topmost', True)
         tk.Label(root, text='ТОЛЬКО ДЛЯ ТЕСТОВ: эти клавиши меняют память игры', bg=BG, fg=RED,
                  font=('Segoe UI', 10, 'bold')).pack(pady=(8, 2))
@@ -97,23 +97,41 @@ class DevTools:
         return out
 
     def finish_boss(self):
+        """F11: arm. The boss gets 1 HP as soon as the fight is really on (GameState.boss): MainManager.currentBoss
+        is filled long before the boss comes out, and its Setup() would reset any earlier write."""
         st = self.read()
+        if not (st.get('in_level') and st.get('started')):
+            self.msg = 'F11: только на уровне'
+            return
+        self.boss_armed = not getattr(self, 'boss_armed', False)
+        self.msg = ('F11: добью босса, как только начнётся бой' if self.boss_armed else 'F11: отменено')
+        self.apply_boss_hp(st)
+
+    def apply_boss_hp(self, st):
+        if not getattr(self, 'boss_armed', False) or st.get('state') != 'boss':
+            return
         g = self.g
-        done = 0
-        if st.get('in_level') and st.get('started') and st.get('boss'):
-            for b in self.bosses():
-                bc = g.learn(b) or 'OpponentBehavior_Boss'     # subclass: its field table includes the parent's
-                h = g.ptr(b, bc, 'health')
-                hc = (g.learn(h) or 'OpponentHealth') if h else None
-                off = g.off(hc, 'hp') if hc else None
-                if not h or off is None:
-                    continue
-                hp = g.num(h, hc, 'hp', 'f') or 0
-                if hp > 1:
-                    g.pm.write_float(h + off, 1.0)
-                    done += 1
-        self.msg = ('F11: у босса 1 ОЗ, добейте выстрелом' if done else
-                    'F11: только в бою с боссом (босс должен появиться)')
+        done, left = 0, []
+        for b in self.bosses():
+            bc = g.learn(b) or 'OpponentBehavior_Boss'     # subclass: its field table includes the parent's
+            if g.num(b, bc, 'dead', 'b'):
+                continue
+            h = g.ptr(b, bc, 'health')
+            hc = (g.learn(h) or 'OpponentHealth') if h else None
+            off = g.off(hc, 'hp') if hc else None
+            if not h or off is None:
+                continue
+            hp = g.num(h, hc, 'hp', 'f') or 0
+            if hp > 1:
+                g.pm.write_float(h + off, 1.0)
+                hp = g.num(h, hc, 'hp', 'f') or 0          # read back
+            left.append(hp)
+            done += hp <= 1.0
+        if done:
+            self.boss_armed = False
+            self.msg = 'F11: у босса 1 ОЗ (%s), добейте выстрелом' % ', '.join('%.0f' % x for x in left)
+        elif left:
+            self.msg = 'F11: запись не удержалась (ОЗ %s), пробую ещё' % ', '.join('%.0f' % x for x in left)
 
     def toggle_god(self):
         st = self.read()
@@ -156,6 +174,7 @@ class DevTools:
             self.finish_boss()
         if self.pressed(VK_F6):
             self.toggle_fast()
+        self.apply_boss_hp(st)
         playing = st.get('in_level') and st.get('started') and st.get('state') == 'play'
         mm = self.lv.singleton('MainManager')
         seg = self.g.num(mm, 'MainManager', 'currentSegment') if mm else None
@@ -177,10 +196,13 @@ class DevTools:
             self.msg = 'ускорение недоступно: %s' % self.ts.err
         inv_a = self.g.static('Player', 'invincible')
         inv = bool(inv_a and self.g.u8(inv_a))
-        self.state.config(text='забег: %s   этаж %s   отрезок %s   ОЗ %.0f\nбессмертие: %s   ускорение: %s' % (
-            st.get('state') or '—', (st.get('stage') or 0) + 1 if st.get('started') else '—',
-            seg if seg is not None else '—', hp, 'ВКЛ' if inv else 'выкл', '×10' if self.fast else 'выкл'),
-            fg=RED if inv or self.fast else DIM)
+        armed = getattr(self, 'boss_armed', False)
+        self.state.config(text='забег: %s   этаж %s   отрезок %s   ОЗ %.0f\nбессмертие: %s   ускорение: %s   '
+                               'добить босса: %s' % (
+                                   st.get('state') or '—', (st.get('stage') or 0) + 1 if st.get('started') else '—',
+                                   seg if seg is not None else '—', hp, 'ВКЛ' if inv else 'выкл',
+                                   '×10' if self.fast else 'выкл', 'ждёт боя' if armed else 'нет'),
+                          fg=RED if inv or self.fast or armed else DIM)
 
 
 def main():
