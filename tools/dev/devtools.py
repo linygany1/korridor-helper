@@ -96,6 +96,15 @@ class DevTools:
                 out.append(p)
         return out
 
+    def log(self, text):
+        try:
+            d = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'logs')
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, 'devtools.txt'), 'a', encoding='utf-8') as f:
+                f.write(time.strftime('%H:%M:%S ') + text + '\n')
+        except OSError:
+            pass
+
     def finish_boss(self):
         """F11: arm. The boss gets 1 HP as soon as the fight is really on (GameState.boss): MainManager.currentBoss
         is filled long before the boss comes out, and its Setup() would reset any earlier write."""
@@ -105,6 +114,7 @@ class DevTools:
             return
         self.boss_armed = not getattr(self, 'boss_armed', False)
         self.msg = ('F11: добью босса, как только начнётся бой' if self.boss_armed else 'F11: отменено')
+        self.log('F11 pressed: armed=%s state=%s segment=%s' % (self.boss_armed, st.get('state'), st.get('segment')))
         self.apply_boss_hp(st)
 
     def apply_boss_hp(self, st):
@@ -119,14 +129,23 @@ class DevTools:
             h = g.ptr(b, bc, 'health')
             hc = (g.learn(h) or 'OpponentHealth') if h else None
             off = g.off(hc, 'hp') if hc else None
+            doff = g.off(hc, 'displayedHP') if hc else None
             if not h or off is None:
                 continue
             hp = g.num(h, hc, 'hp', 'f') or 0
+            disp = g.num(h, hc, 'displayedHP', 'f') if doff is not None else None
+            before = (hp, disp)
             if hp > 1:
+                # hp takes the damage; the boss's CheckDeath looks at displayedHP (< 1), which only slides toward
+                # hp: set both, so the next hit kills
                 g.pm.write_float(h + off, 1.0)
+                if doff is not None:
+                    g.pm.write_float(h + doff, 1.0)
                 hp = g.num(h, hc, 'hp', 'f') or 0          # read back
             left.append(hp)
             done += hp <= 1.0
+            self.log('F11 state=%s boss=%s before hp/disp=%s after hp=%s disp=%s' % (
+                st.get('state'), hex(b), before, hp, doff is not None and g.num(h, hc, 'displayedHP', 'f')))
         if done:
             self.boss_armed = False
             self.msg = 'F11: у босса 1 ОЗ (%s), добейте выстрелом' % ', '.join('%.0f' % x for x in left)
