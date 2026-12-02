@@ -1,5 +1,9 @@
 # Изменения
 
+## 1.0.4
+- Shop: a gold purchase is now rated with its price already spent, so items no longer look better than they are when your build has "per 1000 gold" bonuses (GitHub issue #1).
+- Магазин: покупка за золото оценивается уже с вычетом цены. Если в сборке есть бонусы «за каждые 1000 золота», товары больше не выглядят выгоднее, чем есть.
+
 ## 1.0.3
 - Interface in English by default; Russian in Settings (Language / Язык). Item names come from the game's own texts.
 - Интерфейс по умолчанию на английском, русский включается в «Настройках». Названия предметов берутся из текстов игры.

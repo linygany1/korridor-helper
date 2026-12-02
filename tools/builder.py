@@ -284,12 +284,22 @@ def synergies(cat, ids):
     return out
 
 
-def rate_offer(cat, ids, ctx, iid, base=None):
-    """Score delta for adding iid to the build, with reasons."""
+def after_purchase(cat, ctx, iid):
+    """ctx after paying for iid: goldTo* bonuses scale with the gold you still hold, so a gold purchase you can
+    afford is compared with its price already spent. Marks are left alone (they are not spent on HP-per-mark)."""
+    it = cat.items[iid]
+    price = it['price'] or 0
+    if it['currencyName'] == 'gold' and 0 < price <= ctx.get('gold', 0):
+        return dict(ctx, gold=ctx['gold'] - price)
+    return ctx
+
+
+def rate_offer(cat, ids, ctx, iid, base=None, pay=False):
+    """Score delta for adding iid to the build, with reasons. pay=True: it is bought (price leaves the purse)."""
     R = cat.rules
     if base is None:
         base = score(cat, ids, ctx)[0]
-    new, st = score(cat, list(ids) + [iid], ctx)
+    new, st = score(cat, list(ids) + [iid], after_purchase(cat, ctx, iid) if pay else ctx)
     delta = new - base
     reasons = []
     it = cat.items[iid]
@@ -369,10 +379,10 @@ def need_text(cat, ids, ctx):
     return _T('Баланс атаки и живучести ровный')
 
 
-def stat_change(cat, ids, ctx, iid):
-    """Short text: how the main stats change if iid is taken."""
+def stat_change(cat, ids, ctx, iid, pay=False):
+    """Short text: how the main stats change if iid is taken (pay=True: bought, its price spent)."""
     a = stats(cat, ids, ctx)
-    b = stats(cat, list(ids) + [iid], ctx)
+    b = stats(cat, list(ids) + [iid], after_purchase(cat, ctx, iid) if pay else ctx)
     parts = []
     for key, label, fmt in (('damage', _T('урон'), '%d'), ('rate', _T('выстр/с'), '%.2f'), ('shots', _T('пуль'), '%d'),
                             ('cannons', _T('пушки'), '%.0f'), ('hp', _T('ОЗ'), '%.0f'), ('regen', _T('реген'), '%.1f'),
@@ -388,7 +398,7 @@ def stat_change(cat, ids, ctx, iid):
 
 def rank_shop(cat, ids, ctx, offer_ids):
     base = score(cat, ids, ctx)[0]
-    rows = [rate_offer(cat, ids, ctx, i, base) for i in offer_ids if i in cat.items]
+    rows = [rate_offer(cat, ids, ctx, i, base, pay=True) for i in offer_ids if i in cat.items]
     gold, marks = ctx.get('gold', 0), ctx.get('marks', 0)
     for r in rows:
         have = marks if r['currency'] == 'marks' else gold
