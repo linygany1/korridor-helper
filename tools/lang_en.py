@@ -211,6 +211,22 @@ EN = {
     'дверь ближе к центру': 'center door',
     'После %d боевых этапов любой боевой выход ведёт в Сорбонну': 'After %d combat stages any combat exit leads to the Sorbonne',
     'Маршрут: комната не определена': 'Route: room not detected',
+    'Советовать по моему порядку рун': 'Advise by my rune order',
+    ('Вверху то, что вы хотите брать первым. На воротах и при выборе постоянной руны '
+     'советуется руна выше в списке, в Болонье: в избранное самая верхняя, '
+     'в запрет самая нижняя из показанных. Рядом оценка помощника (пустая сборка, 1-й этаж).\n'
+     'Подсказки по рунам в игре включаются в «Настройках» («Выбор и бан рун»).'):
+        ('Put what you want to take first at the top. At gates and when picking a permanent rune the higher rune '
+         'is advised; at the Bologna ban wall the topmost shown rune is favored and the lowest is banned. The '
+         "helper's own score (empty build, floor 1) is shown next to each rune.\n"
+         'In-game rune hints are turned on in Settings ("Rune choice and bans").'),
+    '▲ Выше': '▲ Up',
+    '▼ Ниже': '▼ Down',
+    'В начало': 'To top',
+    'В конец': 'To bottom',
+    'Сбросить по оценке помощника': "Reset to the helper's order",
+    '   (оценка помощника %+.0f)': '   (helper score %+.0f)',
+    'ваш порядок рун: №%d': 'your rune order: #%d',
     'выход ': 'exit ',
     'Клюни': 'Cluny',
     'Тулуза': 'Toulouse',

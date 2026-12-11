@@ -154,6 +154,7 @@ class App:
         # in-game row overlay (enemies, lane cost, special imps, troll blasts)
         self.esp = None
         self.cfg = load_overlay_cfg()
+        self.apply_rune_order()
         self.esp_on = tk.BooleanVar(value=self.cfg.get('overlay', True))
         self.opt_vars = {}
         if not demo and L is not None:
@@ -270,6 +271,7 @@ class App:
         self.j_text.tag_configure('h', font=('Segoe UI', 10, 'bold'))
         self.j_runs, self.j_render_t, self.j_view = {}, 0.0, 'analysis'
         self.build_settings_tab(nb)
+        self.build_runes_tab(nb)
         if not demo and self.options().get('update', True):
             threading.Thread(target=self.check_update, daemon=True).start()
         self.rows = {}
@@ -408,6 +410,91 @@ class App:
                  bg=BG, fg=DIM, anchor='w', justify='left').pack(fill='x', pady=(12, 0))
         self.toggle_esp(save=False)
 
+    # ---------------------------------------------------------------- my rune order
+    def build_runes_tab(self, nb):
+        """The player's own rune order: when on, every rune advice (gates, permanent rune, ban wall) follows it."""
+        tab = tk.Frame(nb, bg=BG)
+        nb.add(tab, text=_T('Руны'))
+        self.rune_on = tk.BooleanVar(value=bool(self.cfg.get('rune_order_on')))
+        tk.Checkbutton(tab, text=_T('Советовать по моему порядку рун'), variable=self.rune_on, bg=BG, fg=FG,
+                       selectcolor=BG, activebackground=BG, anchor='w', font=('Segoe UI', 10, 'bold'),
+                       command=self.save_rune_order).pack(fill='x', padx=6, pady=(8, 0))
+        tk.Label(tab, text=_T('Вверху то, что вы хотите брать первым. На воротах и при выборе постоянной руны '
+                              'советуется руна выше в списке, в Болонье: в избранное самая верхняя, '
+                              'в запрет самая нижняя из показанных. Рядом оценка помощника (пустая сборка, 1-й этаж).\n'
+                              'Подсказки по рунам в игре включаются в «Настройках» («Выбор и бан рун»).'),
+                 bg=BG, fg=DIM, anchor='w', justify='left', wraplength=520).pack(fill='x', padx=6, pady=(2, 6))
+        body = tk.Frame(tab, bg=BG)
+        body.pack(fill='both', expand=True, padx=6)
+        sb = tk.Scrollbar(body)
+        sb.pack(side='right', fill='y')
+        self.rune_list = tk.Listbox(body, bg='#1e1e24', fg=FG, selectbackground='#3a3a48', activestyle='none',
+                                    font=('Segoe UI', 10), yscrollcommand=sb.set, exportselection=False)
+        self.rune_list.pack(side='left', fill='both', expand=True)
+        sb.config(command=self.rune_list.yview)
+        bar = tk.Frame(tab, bg=BG)
+        bar.pack(fill='x', padx=6, pady=6)
+        for text, cmd in ((_T('▲ Выше'), lambda: self.move_rune(-1)), (_T('▼ Ниже'), lambda: self.move_rune(1)),
+                          (_T('В начало'), lambda: self.move_rune(-999)), (_T('В конец'), lambda: self.move_rune(999))):
+            tk.Button(bar, text=text, bg='#2a2a32', fg=FG, relief='flat', activebackground='#3a3a48',
+                      command=cmd).pack(side='left', padx=(0, 6))
+        tk.Button(bar, text=_T('Сбросить по оценке помощника'), bg='#2a2a32', fg=FG, relief='flat',
+                  activebackground='#3a3a48', command=self.reset_rune_order).pack(side='right')
+        self.rune_list.bind('<Alt-Up>', lambda e: self.move_rune(-1))
+        self.rune_list.bind('<Alt-Down>', lambda e: self.move_rune(1))
+        self.fill_rune_list()
+
+    def current_rune_order(self):
+        """Saved order, completed with runes it misses (new game versions) in the helper's order."""
+        runes = [i for i, it in self.cat.items.items() if it['typeName'] == 'rune']
+        saved = [i for i in (self.cfg.get('rune_order') or []) if i in runes]
+        if len(saved) == len(runes):
+            return saved
+        return saved + [i for i in B.default_rune_order(self.cat) if i not in saved]
+
+    def fill_rune_list(self, select=None):
+        self.rune_ids = self.current_rune_order()
+        if not getattr(self, 'rune_score', None):
+            self.rune_score = dict(B.rune_scores(self.cat))
+        self.rune_list.delete(0, 'end')
+        for n, iid in enumerate(self.rune_ids, 1):
+            sc = self.rune_score.get(iid)
+            self.rune_list.insert('end', '%2d.  %s%s' % (n, self.cat.name(iid),
+                                                       _T('   (оценка помощника %+.0f)') % sc if sc is not None else ''))
+        if select is not None:
+            self.rune_list.selection_set(select)
+            self.rune_list.see(select)
+
+    def move_rune(self, step):
+        sel = self.rune_list.curselection()
+        if not sel:
+            return 'break'
+        i = sel[0]
+        j = max(0, min(len(self.rune_ids) - 1, i + step))
+        if i != j:
+            ids = list(self.rune_ids)
+            ids.insert(j, ids.pop(i))
+            self.cfg['rune_order'] = ids
+            self.fill_rune_list(select=j)
+            self.save_rune_order()
+        return 'break'
+
+    def reset_rune_order(self):
+        self.cfg['rune_order'] = B.default_rune_order(self.cat)
+        self.fill_rune_list()
+        self.save_rune_order()
+
+    def save_rune_order(self):
+        self.cfg['rune_order_on'] = self.rune_on.get()
+        self.cfg['rune_order'] = list(self.rune_ids)
+        self.apply_rune_order()
+        self.toggle_esp()
+        self.render()
+
+    def apply_rune_order(self):
+        on = self.cfg.get('rune_order_on') and self.cfg.get('rune_order')
+        self.cat.rune_order = list(self.cfg['rune_order']) if on else None
+
     def change_lang(self):
         import i18n
         self.toggle_esp()                                  # saves "lang" with the other settings
@@ -444,6 +531,9 @@ class App:
             self.esp.opts.update(opts)
         if save:
             cfg = dict(opts, overlay=self.esp_on.get())
+            for k in ('rune_order', 'rune_order_on'):          # kept by the Runes tab
+                if k in self.cfg:
+                    cfg[k] = self.cfg[k]
             if hasattr(self, 'lang'):
                 cfg['lang'] = self.lang.get()
             else:

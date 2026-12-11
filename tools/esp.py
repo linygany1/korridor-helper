@@ -1113,7 +1113,8 @@ class Esp:
         ahead.sort(key=lambda x: x['pos'][2])
         gate = ahead[0]
         nxt = [ahead[1]['left'], ahead[1]['right']] if len(ahead) > 1 else None
-        key = (gate['left'], gate['right'], tuple(nxt or ()), tuple(sorted(Counter(ids).items())), ctx['stage'])
+        key = (gate['left'], gate['right'], tuple(nxt or ()), tuple(sorted(Counter(ids).items())), ctx['stage'],
+               tuple(B.rune_order(self.cat) or ()))
         if key not in self.gate_cache:
             self.gate_cache = {key: B.gate_choice(self.cat, ids, ctx, [gate['left'], gate['right']], segment=seg,
                                                   next_options=nxt)}
@@ -1339,8 +1340,9 @@ class Esp:
             rows = B.choose(self.cat, ids, dict(ctx, stage=ctx['stage'] + 1), opts)   # it is for the NEXT floor
             out = [('text', w / 2, 120, _T('Постоянная руна на следующий этаж'), YEL, 16)]
             for i, r in enumerate(rows):
-                out.append(('text', w / 2, 155 + i * 26, '%s%s  %+.0f   %s' % (
-                    '★ ' if i == 0 else '', r['name'], r['delta'] or 0, (r.get('stats') or '')[:60]),
+                out.append(('text', w / 2, 155 + i * 26, '%s%s%s  %+.0f   %s' % (
+                    '★ ' if i == 0 else '', '№%d ' % r['my_rank'] if r.get('my_rank') else '', r['name'],
+                    r['delta'] or 0, (r.get('stats') or '')[:60]),
                     GREEN if i == 0 else WHITE, 14 if i == 0 else 12))
             out += self.rune_picker_labels(rows, w, h)
             return out
@@ -1646,10 +1648,18 @@ class Esp:
         adv, base = B.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=[i for _, i in found])
         adv = {r['id']: r for r in adv}
         rows = {r['id']: r for r in B.rune_plan(self.cat, ids, ctx, pool=[i for _, i in found])}
-        order = sorted(found, key=lambda f: -(rows[f[1]]['delta'] or 0))
+        mine = B.rune_order(self.cat)
+        if mine:            # the player's own order (Settings): favor their top rune here, ban their lowest
+            rank = {iid: i for i, iid in enumerate(mine)}
+            order = sorted(found, key=lambda f: (rank.get(f[1], len(rank)), -(rows[f[1]]['delta'] or 0)))
+            ban = order[-1][1] if len(order) > 1 else None
+        else:
+            order = sorted(found, key=lambda f: -(rows[f[1]]['delta'] or 0))
+            ban = max((i for _, i in found if i in adv), key=lambda i: adv[i]['ban_gain'], default=None)
+            if ban and (adv[ban]['ban_gain'] <= 1 or ban == order[0][1]):
+                ban = None
         verdict = {order[0][1]: (_T('★ ПРЕДПОЧЕСТЬ'), GREEN)}
-        ban = max((i for _, i in found if i in adv), key=lambda i: adv[i]['ban_gain'], default=None)
-        if ban and adv[ban]['ban_gain'] > 1 and ban != order[0][1]:
+        if ban:
             verdict[ban] = (_T('✖ ЗАПРЕТИТЬ'), RED)
         lines.append((_T('Руны на следующий этаж (пул: %d рун, ожидаемо лучшее на воротах %+.0f)') % (
             len(B.rune_pool(self.cat, [i for i in ids if B.item_kind(self.cat, i) != 'rune'], unlocked, banned)),
@@ -1657,7 +1667,8 @@ class Esp:
         for _, iid in order:
             v = verdict.get(iid, (_T('оставить'), DIM))
             gain = adv.get(iid, {}).get('ban_gain')
-            lines.append(('%s  %s %+.0f%s' % (v[0], rows[iid]['name'], rows[iid]['delta'] or 0,
+            pos = '№%d ' % (mine.index(iid) + 1) if mine and iid in mine else ''
+            lines.append(('%s  %s%s %+.0f%s' % (v[0], pos, rows[iid]['name'], rows[iid]['delta'] or 0,
                                               _T('  (запрет: %+.0f за этаж)') % gain if gain is not None else ''),
                           v[1], 12))
         # labels above the pages in the world

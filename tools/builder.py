@@ -345,6 +345,43 @@ def rate_offer(cat, ids, ctx, iid, base=None, pay=False):
                 bonuses=[cat.bonus_text(b) for b in it['bonuses']], rare=it['rare'])
 
 
+def rune_order(cat):
+    """The player's own rune order (Settings, "My rune order"): list of rune ids, best first; None = off."""
+    return getattr(cat, 'rune_order', None) or None
+
+
+def apply_rune_order(cat, rows):
+    """If the player set a rune order and every row is a rune, put the rows in that order (the helper's
+    score stays in each row for display). Runes missing from the order go last, by score. Adds r['my_rank']."""
+    order = rune_order(cat)
+    if not order or not rows or any(item_kind(cat, r['id']) != 'rune' for r in rows):
+        return rows
+    rank = {iid: i for i, iid in enumerate(order)}
+    for r in rows:
+        r['my_rank'] = rank[r['id']] + 1 if r['id'] in rank else None
+        note = _T('ваш порядок рун: №%d') % r['my_rank'] if r['my_rank'] else None
+        if note and note not in (r.get('reasons') or []):
+            r['reasons'] = [note] + list(r.get('reasons') or [])
+    rows.sort(key=lambda r: (rank.get(r['id'], len(rank)), -(r.get('value', r['delta']) or 0)))
+    return rows
+
+
+def rune_scores(cat, ids=(), ctx=None):
+    """The helper's own score of every rune (ignoring the player's order), best first: [(id, delta)]."""
+    runes = [i for i, it in cat.items.items() if it['typeName'] == 'rune']
+    saved, cat.rune_order = getattr(cat, 'rune_order', None), None
+    try:
+        rows = choose(cat, list(ids), ctx or dict(stage=0, gold=0, marks=0), runes)
+    finally:
+        cat.rune_order = saved
+    return [(r['id'], r['delta']) for r in rows]
+
+
+def default_rune_order(cat):
+    """Starting order for the Runes tab: by the helper's score for an empty build on floor 1."""
+    return [i for i, _ in rune_scores(cat)]
+
+
 def choose(cat, ids, ctx, options):
     """Rank free choices (gate gems, runes): best first. Unknown ids are kept with delta None."""
     base = score(cat, ids, ctx)[0]
@@ -357,7 +394,7 @@ def choose(cat, ids, ctx, options):
             r = dict(id=iid, name=iid, delta=None, bonuses=[], reasons=[_T('нет в каталоге')], stats='')
         rows.append(r)
     rows.sort(key=lambda r: -(r['delta'] if r['delta'] is not None else -1e9))
-    return rows
+    return apply_rune_order(cat, rows)
 
 
 def need_text(cat, ids, ctx):
@@ -490,7 +527,7 @@ def gate_choice(cat, ids, ctx, options, segment=0, next_options=None):
                 r['value_now'] = r['value']
                 r['value'] = r['value'] + 0.5 * follow['value']
     out.sort(key=lambda r: -(r.get('value') if r.get('value') is not None else -1e9))
-    return out
+    return apply_rune_order(cat, out)
 
 
 def gem_to_give(cat, ids, ctx, amount=1, candidates=None):

@@ -1,5 +1,9 @@
 # Изменения
 
+## 1.0.6
+- New "Runes" tab: put all 35 runes in your own order. With "Advise by my rune order" on, rune gates, the permanent rune pick and the Bologna ban wall follow your order (top rune favored, lowest shown rune banned); the helper's own score is shown next to each rune. Off by default.
+- Новая вкладка «Руны»: расставьте все 35 рун в свой порядок. Если включить «Советовать по моему порядку рун», руны на воротах, выбор постоянной руны и бан-стена в Болонье идут по вашему порядку (в избранное верхняя, в запрет нижняя из показанных); оценка помощника видна рядом. По умолчанию выключено.
+
 ## 1.0.5
 - Catacomb route: the helper now reads the room you are in straight from the game. Before, it guessed from the save's list of rooms you have ever discovered, so after a few runs it showed the route (and the shop city) from the wrong room.
 - Route lines name the door to take ("right grate", "door beside the merchant") and where to get what opens a locked one (Lyon lever, fireball from Paris...), after the community map by Monsieur Muh and 2n2n sahur. After five combat stages a line reminds that any combat exit leads to the Sorbonne.

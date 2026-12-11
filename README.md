@@ -76,6 +76,7 @@ If the game runs as administrator, run the helper as administrator too.
 * **Choice**: gates and runes with a rating and how your stats would change. The best option is marked ★.
 * **Shop**: the city's items sorted by value per 1000 gold. Holy and blood bonuses are rated zero when your build has no holy or blood effect.
 * **Build** and **Synergies**: what you have and what works with what.
+* **Runes**: put the runes in your own order; with "Advise by my rune order" on, rune advice follows it.
 * **Journal**: all runs. "What works" shows which runes and trinkets got past bosses more often.
 * **Settings**: the interface language (English / Русский) and every overlay feature on or off (see below). Your choice is remembered.
 
