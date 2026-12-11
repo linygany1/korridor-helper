@@ -1,5 +1,13 @@
 # Изменения
 
+## 1.0.5
+- Catacomb route: the helper now reads the room you are in straight from the game. Before, it guessed from the save's list of rooms you have ever discovered, so after a few runs it showed the route (and the shop city) from the wrong room.
+- Route lines name the door to take ("right grate", "door beside the merchant") and where to get what opens a locked one (Lyon lever, fireball from Paris...), after the community map by Monsieur Muh and 2n2n sahur. After five combat stages a line reminds that any combat exit leads to the Sorbonne.
+- Level recording is now off by default (Settings, "Record levels").
+- Маршрут по катакомбам: помощник читает комнату, в которой вы стоите, прямо из игры. Раньше он угадывал её по списку всех когда-либо открытых комнат из сохранения и через несколько забегов показывал маршрут (и город магазина) не от той комнаты.
+- В маршруте написано, в какую дверь идти («решётка справа», «дверь рядом с торговцем») и где взять то, что открывает запертую (рычаг в Лионе, огненный шар из Парижа...), по карте сообщества от Monsieur Muh и 2n2n sahur. После пяти боевых этапов строка напоминает, что любой боевой выход ведёт в Сорбонну.
+- Запись уровней теперь по умолчанию выключена («Настройки», «Записывать уровни»).
+
 ## 1.0.4
 - Shop: a gold purchase is now rated with its price already spent, so items no longer look better than they are when your build has "per 1000 gold" bonuses (GitHub issue #1).
 - Магазин: покупка за золото оценивается уже с вычетом цены. Если в сборке есть бонусы «за каждые 1000 золота», товары больше не выглядят выгоднее, чем есть.

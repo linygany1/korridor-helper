@@ -61,6 +61,12 @@ class Live:
             st['segment'] = g.num(mm, 'MainManager', 'currentSegment')
             st['distance'] = round(g.num(mm, 'MainManager', 'distanceTraveled', 'f') or 0, 1)
             st['boss'] = bool(g.ptr(mm, 'MainManager', 'currentBoss'))
+        cm = self.singleton('CatacombsManager')
+        if cm:            # the room you stand in: GameObject name of the current interaction manager
+            cur = g.ptr(cm, 'CatacombsManager', 'currentInteractionManager')
+            nat = g.q(cur + 0x10) if cur else 0
+            go = g.q(nat + 0x20) if nat else 0
+            st['room'] = g.cstr(g.q(go + 0x50), 80) if go else None
         lm = self.singleton('LevelManager')
         if lm:
             gates = []

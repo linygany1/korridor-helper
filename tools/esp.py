@@ -36,7 +36,7 @@ LANE_EDGE, LANE_NUM, LANE_ME = '#8a8a94', '#b0b0b8', '#3fa7c4'
 GREEN, RED, YEL, WHITE, DIM, CYAN = '#7bd88f', '#ff5c5c', '#ffcc66', '#f0f0f0', '#a0a0a8', '#7fe3ff'
 # feature switches: name -> default (the helper window's Settings tab, saved in config/overlay.json)
 DEFAULT_OPTS = dict(detail=False, lanes=True, rays=True, advice=True, targets=True, hazards=True, boss=True,
-                    gates=True, epiphany=True, runes=False, shop=True, route=True, secrets=True, record=True, journal=True, update=True)
+                    gates=True, epiphany=True, runes=False, shop=True, route=True, secrets=True, record=False, journal=True, update=True)
 HOTKEY_VK = 0x76                    # F7: show / hide the overlay in game
 CUP_RU = {0: _T('урон'), 1: _T('скорострельность'), 2: _T('реген'), 3: _T('броня'), 4: _T('священный')}
 SECRET_CLASSES = {'CatacombsSecretTrivia': (_T('тайна'), '#ff9cf0'), 'CatacombsUniqueObject': (_T('предмет'), '#ffd84a'),
@@ -1381,7 +1381,7 @@ class Esp:
         elif cls == 'CatacombsInteractionManager_BanWall' and self.opt('runes'):
             out += self.banwall_shapes(cur, ids, ctx, w, h, lines)
         if self.opt('route'):
-            lines += self.route_lines(ids, ctx, here_offers)
+            lines += self.route_lines(ids, ctx, here_offers, cur)
         # treasures of the whole run are generated once (CatacombsManager.GenerateTreasures) and stored in the save
         by_city = {}
         for name, (kind, taken) in (self.treasure_data().items() if self.opt('secrets') else []):
@@ -1439,21 +1439,23 @@ class Esp:
             out.append(s)
         return rest + out
 
-    def route_lines(self, ids, ctx, here_offers):
-        """Catacomb route from the current room (map from the game files, keys from the save) and spend / save."""
+    def route_lines(self, ids, ctx, here_offers, cur):
+        """Catacomb route from the current room (map from the game files, keys from the save) and spend / save.
+        The room is the GameObject name of CatacombsManager.currentInteractionManager (e.g. CatacombScene_Rome)."""
         g = self.lv.g
+        room = B.current_room(self.cat, HS.go_name(g, cur) if cur else None)
+        if not room:
+            return [(_T('Маршрут: комната не определена'), DIM, 11)]
         sf = g.q(g.static('Data', 'saveFile'))
         if not sf:
             return []
         g.learn(sf)
-        visited = g.list_str(g.ptr(sf, 'SaveFile', 'visitedCatacombRooms')) or []
         keys = set()
         for f in ('obtainedUniqueObjects', 'usedUniqueObjects'):
             try:
                 keys |= set(g.list_i32(g.ptr(sf, 'SaveFile', f)) or [])
             except Exception:
                 pass
-        room = B.current_room(self.cat, ctx.get('stage') or 1, visited)
         paths, verdict = B.catacomb_plan(self.cat, ids, ctx, room, keys, here_offers)
         if not paths:
             return []

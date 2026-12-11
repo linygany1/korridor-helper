@@ -98,7 +98,7 @@ Each part can be switched off in the Settings tab:
 | Rune choice and bans | permanent rune for the next floor, which rune to ban (off by default) |
 | Catacomb route | where the doors lead, which keys you need, spend here or save for the next shop |
 | Secrets and treasures | hidden spots in the current room and the run's treasures |
-| Record levels | frames and screenshots in `recordings\` for analysing mistakes |
+| Record levels | frames and screenshots in `recordings\` for analysing mistakes (off by default) |
 | Run journal | `runs\journal.json` |
 
 The overlay hides while the game is paused.

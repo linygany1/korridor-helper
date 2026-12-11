@@ -86,7 +86,7 @@ SETTINGS = [
 try:
     from esp import DEFAULT_OPTS as E_DEFAULTS
 except Exception:  # pragma: no cover
-    E_DEFAULTS = {'detail': False}
+    E_DEFAULTS = {'detail': False, 'record': False}
 
 
 def load_overlay_cfg():
@@ -477,8 +477,8 @@ class App:
         ids = [B.norm_id(i) for i in (st.get('items') or []) if i]
         ctx = dict(gold=st.get('gold', 0), marks=st.get('marks', 0) or 0, level=st.get('level', 0) or 0,
                    stage=st.get('stage', 0) or 0, hp=st.get('hp', 0), teeth=st.get('teeth', 0) or 0,
-                   started=True, visited=self.ctx.get('visited', []))
-        key = (tuple(ids), ctx['stage'], int(ctx['gold'] // 50), ctx['marks'])
+                   started=True, visited=self.ctx.get('visited', []), room=st.get('room'))
+        key = (tuple(ids), ctx['stage'], int(ctx['gold'] // 50), ctx['marks'], ctx['room'])
         if key != self.live_key:
             self.ids, self.ctx, self.live_key = ids, ctx, key
             self.mtime = now

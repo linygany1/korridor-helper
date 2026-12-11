@@ -426,11 +426,13 @@ def load_save(path=SAVE_PATH):
 
 
 def guess_city(ctx):
-    for room in reversed(ctx.get('visited') or []):
-        low = room.lower()
-        for c in CITIES:
-            if c in low and room.startswith('CatacombScene'):
-                return c
+    """Shop city of the room the player is in (ctx['room'], read live from memory); None if unknown.
+    The save's visitedCatacombRooms lists rooms in order of first discovery ever, not this run's route."""
+    room = ctx.get('room') or ''
+    low = room.lower()
+    for c in CITIES:
+        if c in low and room.startswith('CatacombScene'):
+            return c
     return None
 
 
@@ -593,8 +595,30 @@ def ban_advice(cat, ids, ctx, unlocked=(), banned=(), candidates=None, gates=RUN
 ROOM_CITY = {'CatacombScene_Rome': 'rome', 'CatacombScene_Lisbon': 'lisbon', 'CatacombScene_Naples': 'naples',
              'CatacombScene_Lyon': 'lyon', 'CatacombScene_Constantinople': 'constantinople',
              'CatacombScene_Carcassonne': 'mercs', 'CatacombScene_Paris': 'mephisto'}
-KEY_RU = {1: _T('ключ Рим → Лион'), 2: _T('ключ Клермон → Париж'), 3: _T('ключ в Лиссабон'), 4: _T('огонь для двери в Авиньон'),
-          5: _T('проход на Мальту'), 6: _T('ключ в Константинополь')}
+# CatacombsUniqueObjectName: what opens each locked door and where to get it (community map, Steam guide 3846167145)
+KEY_RU = {1: _T('рычаг в Лионе'), 2: _T('ключ от Парижа из Неаполя'), 3: _T('рычаг в Лиссабоне или ключ из Антиохии'),
+          4: _T('огненный шар из Парижа'), 5: _T('труба из Константинополя'), 6: _T('лестница из Авиньона')}
+# which door of the room leads where (same guide)
+DOOR_RU = {
+    ('CatacombScene_Rome', 'CatacombScene_Bologna'): _T('дверь рядом с торговцем'),
+    ('CatacombScene_Rome', 'CatacombScene_Lyon'): _T('проход в стене слева'),
+    ('CatacombScene_Clermont', 'CatacombScene_Lyon'): _T('решётка справа'),
+    ('CatacombScene_Clermont', 'CatacombScene_Paris'): _T('большие ворота слева'),
+    ('CatacombScene_Lyon', 'LevelDoor_Toulouse'): _T('дверь справа'),
+    ('CatacombScene_Lyon', 'CatacombScene_Avignon'): _T('люк в полу слева'),
+    ('CatacombScene_Carcassonne', 'LevelDoor_Marseille'): _T('решётка справа'),
+    ('CatacombScene_Carcassonne', 'CatacombScene_Lisbon'): _T('лестница слева'),
+    ('CatacombScene_Avignon', 'LevelDoor_Marseille'): _T('дверь справа'),
+    ('CatacombScene_Paris', 'CatacombScene_Lisbon'): _T('решётка слева от торговца'),
+    ('CatacombScene_Lisbon', 'LevelDoor_Inab'): _T('деревянная дверь'),
+    ('CatacombScene_Lisbon', 'CatacombScene_Malta'): _T('проход справа у водопада'),
+    ('CatacombScene_Antioch', 'CatacombScene_Naples'): _T('дверь слева'),
+    ('CatacombScene_Antioch', 'CatacombScene_Constantinople'): _T('люк наверху справа'),
+    ('CatacombScene_Constantinople', 'CatacombScene_Rome'): _T('решётка справа'),
+    ('CatacombScene_Malta', 'LevelDoor_Anagni'): _T('дверь ближе к центру'),
+    ('CatacombScene_Naples', 'LevelDoor_Anagni'): _T('дверь слева'),
+}
+SORBONNE_AFTER = 5      # after five combat stages in a run, the next combat exit leads to the Sorbonne
 
 
 def room_ru(cat, room):
@@ -612,28 +636,11 @@ def room_ru(cat, room):
             'Antioch': _T('Антиохия'), 'Paris': _T('Париж')}.get(city, city)
 
 
-def catacomb_start(cat, stage):
-    """Room you enter after the boss of floor `stage` (stage = currentStage after the boss, 1-based floor done)."""
-    starts = cat.catacombs.get('starts') or []
-    i = max(0, (stage or 1) - 1)
-    return starts[i] if i < len(starts) else None
-
-
-def current_room(cat, stage, visited):
-    """Current room: the last visited one if it is reachable from this visit's start, else the start."""
-    start = catacomb_start(cat, stage)
-    if not visited:
-        return start
-    reach = {start}
-    frontier = [start]
-    while frontier:
-        r = frontier.pop()
-        for d in cat.catacombs.get('doors', []):
-            if d['from'] == r and d['to'] not in reach:
-                reach.add(d['to'])
-                frontier.append(d['to'])
-    last = visited[-1]
-    return last if last in reach and not last.startswith('LevelDoor') else start
+def current_room(cat, room):
+    """The room the player stands in: the name of CatacombsManager.currentInteractionManager read from memory.
+    SaveFile.visitedCatacombRooms is NOT a route: the game adds a room there only the first time it is ever
+    discovered (Analytics.CheckHasDiscoveredAllRooms, achievement at 18), so it cannot tell where you are."""
+    return room if room in (cat.catacombs.get('rooms') or {}) else None
 
 
 def routes(cat, room, keys=()):
@@ -685,9 +692,14 @@ def catacomb_plan(cat, ids, ctx, room, keys=(), here_offers=()):
         if txt in seen:
             continue
         seen.add(txt)
+        door = DOOR_RU.get((room, p['path'][1])) if len(p['path']) > 1 else None
+        if door:
+            txt = '[%s] ' % door + txt
         if p['need']:
             txt += _T('  (нужно: %s)') % ', '.join(KEY_RU.get(k, str(k)) for k in p['need'])
         lines.append((txt, not p['need']))
+    if (ctx.get('stage') or 0) >= SORBONNE_AFTER:
+        lines.append((_T('После %d боевых этапов любой боевой выход ведёт в Сорбонну') % SORBONNE_AFTER, True))
     # shops still ahead on OPEN paths
     ahead = []
     for p in paths:
