@@ -12,6 +12,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import unity_assets as U  # noqa: E402
 
 
+CATALOG_FORMAT = 2       # raise when the parser changes so old catalogs are rebuilt (update_data.outdated)
+
+
 def enums(types_json):
     js = json.load(open(types_json, encoding='utf-8'))
     out = {}
@@ -21,7 +24,20 @@ def enums(types_json):
     return out
 
 
-def read_item(r, end):
+def item_tail(types_json):
+    """ItemConfig fields after associatedLevel, in declaration order, from the metadata dump of THIS game version
+    (e.g. gemID, holy, blood, price, sellPrice, currency, offeringAmount, cannotSell, hash). Each one is a 4-byte
+    serialized value (bools are padded to 4). None if the dump does not have the class."""
+    js = json.load(open(types_json, encoding='utf-8'))
+    for t in js:
+        if t['type'] == 'ItemConfig' and t['image'] == 'Assembly-CSharp.dll':
+            f = t['fields']
+            if 'associatedLevel' in f:
+                return f[f.index('associatedLevel') + 1:]
+    return None
+
+
+def read_item(r, end, tail=None):
     it = {}
     it['itemName'] = r.string()
     it['bonuses'] = [(r.u('i'), r.u('f')) for _ in range(r.u('i'))]
@@ -42,6 +58,13 @@ def read_item(r, end):
     rest = end - r.p
     assert rest >= 24 and rest % 4 == 0, (it['id'], rest)
     it['associatedLevel'] = struct.unpack_from('<i', r.b, r.p)[0]
+    if tail and rest == 4 * (1 + len(tail)):
+        # field order from the dump of this game version: robust to fields added anywhere in the tail
+        vals = struct.unpack_from('<%di' % len(tail), r.b, r.p + 4)
+        for name, v in zip(tail, vals):
+            it[name] = bool(v) if name in ('holy', 'blood', 'cannotSell') else v
+        r.p = end
+        return it
     it['price'], it['sellPrice'], it['currency'], it['offeringAmount'], it['hash'] = \
         struct.unpack_from('<5i', r.b, end - 20)
     mid = r.b[r.p + 4:end - 20]
@@ -118,6 +141,7 @@ def catacombs_graph(files, scripts):
 
 def main(data_dir, types_json, out_path):
     E = enums(types_json)
+    tail = item_tail(types_json)
     files = U.load_dir(data_dir)
     scripts = U.script_names(files)
     items, by_pid, shops, pools, bosses, opponents, enemies = [], {}, [], [], [], {}, {}
@@ -125,7 +149,7 @@ def main(data_dir, types_json, out_path):
     for f, o, cls, name, r in mbs:
         end = o['start'] + o['size']
         if cls == 'ItemConfig':
-            it = read_item(r, end)
+            it = read_item(r, end, tail)
             it['asset'] = name
             it['typeName'] = E['ItemType'].get(it['type'])
             it['requirementName'] = E['ItemRequirement'].get(it['requirement'])
@@ -183,7 +207,7 @@ def main(data_dir, types_json, out_path):
     except Exception as ex:  # the map is a bonus: never break the catalog over it
         print('catacombs graph failed:', ex)
         cata = None
-    out = dict(items=items, shops=shops, pools=pools, bossPatterns=bosses, enemies=enemies, catacombs=cata,
+    out = dict(format=CATALOG_FORMAT, items=items, shops=shops, pools=pools, bossPatterns=bosses, enemies=enemies, catacombs=cata,
                enums={k: E[k] for k in ('BonusType', 'BossAbility', 'ItemType', 'GameState', 'Currency')})
     json.dump(out, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('items', len(items), 'shops', len(shops), 'pools', len(pools), 'bossPatterns', len(bosses))

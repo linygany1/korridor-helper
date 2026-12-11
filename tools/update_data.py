@@ -21,6 +21,13 @@ def outdated():
     for need in ('catalog.json', 'player_settings.json', 'text_KORRIDOR_Textual_Content.csv'):
         if not os.path.exists(os.path.join(ROOT, 'data', need)):
             return True               # first run of a fresh install: the data is made from the player's own game
+    try:                              # catalog made by an older parser (e.g. before 1.0.7 read prices shifted)
+        import extract_catalog
+        with open(os.path.join(ROOT, 'data', 'catalog.json'), encoding='utf-8') as f:
+            if json.load(f).get('format', 1) < extract_catalog.CATALOG_FORMAT:
+                return True
+    except Exception:
+        return True
     try:
         cached = json.load(open(os.path.join(ROOT, 'data', 'klass_slots.json')))['dll_size']
     except Exception:
