@@ -412,11 +412,46 @@ EN = {
     'быстрее убить опасного': 'kill the dangerous one sooner',
     'лечит +%d ОЗ': 'heals +%d HP',
     'уйти из огня': 'get out of the fire',
+    'чума': 'plague',
+    '%s УЙДИ ИЗ ОГНЯ %s': '%s GET OUT OF THE FIRE %s',
+    '%s  УЙДИ ИЗ ОГНЯ  %s': '%s  GET OUT OF THE FIRE  %s',
+    'ОГОНЬ ПОД ТОБОЙ — безопасного места нет': 'FIRE UNDER YOU: no safe spot',
+    '%s через %.1f': '%s in %.1f',
     'золотой имп': 'golden imp',
     'имп метки': 'mark imp',
     'забрать подряд: %s': 'take in a row: %s',
     'забрать %s и назад': 'take %s and come back',
     'сбоку телом %d и назад стрелять': 'take %d with the body at the side, then back to shooting',
+    'встань тут, через %.0f с перейди на тонкую рамку': 'stand here, in %.0f s move to the thin frame',
+    # ---- settings: sizes, opacity, lanes; map tab; what's new
+    'Вставать между линиями': 'Stand between lanes',
+    'выкл: советует только центры шести линий': 'off: advises only the centres of the six lanes',
+    'непрозр. %': 'opacity %',
+    'размер %': 'size %',
+    'Карта': 'Map',
+    'вы здесь': 'you are here',
+    'Обозначения: жёлтые — магазины, фиолетовая — бан рун, серые — пустые комнаты, красные — выходы на уровни. '
+    'Пунктир — дверь закрыта (нужен ключ 🔑).\n':
+        'Legend: yellow - shops, purple - rune ban, grey - empty rooms, red - exits to levels. '
+        'Dashed - the door is locked (needs a key 🔑).\n',
+    '\nГде вы, видно только в катакомбах при запущенной игре и включённом оверлее.\n':
+        '\nWhere you are is known only in the catacombs, with the game running and the overlay on.\n',
+    '\nВы в: %s\n': '\nYou are in: %s\n',
+    'Лучший путь (зелёный): ': 'Best path (green): ',
+    'без магазинов': 'no shops',
+    '  нужно: ': '  needs: ',
+    '\nПосле %d боевых этапов любой боевой выход ведёт в Сорбонну.\n':
+        '\nAfter %d combat stages any combat exit leads to the Sorbonne.\n',
+    '\nКак выбирается лучший путь: каждый магазин на пути оценивается под вашу сборку — сколько в среднем даст '
+    'лучший из товаров, которые он покажет (на 1000 золота). Путь стоит сумму своих магазинов; из открытых путей '
+    'лучший — с наибольшей суммой, при равенстве короче. Сложность уровня за выходом и клады не учитываются.\n':
+        '\nHow the best path is chosen: every shop on the path is rated for your build - how much, on average, the best '
+        'of the items it will show gives (per 1000 gold). A path is worth the sum of its shops; of the open paths the '
+        'best is the one with the largest sum, the shorter one on a tie. The difficulty of the level behind the exit '
+        'and treasures are not counted.\n',
+    'Что нового в %s': "What's new in %s",
+    'Версия %s\n': 'Version %s\n',
+    'Понятно': 'Got it',
     'ОЗ %d/%d, реген %d/с, ждёт урона %d, запас %d': 'HP %d/%d, regen %d/s, incoming damage %d, spare %d',
     # ---- boss
     'Удар Филиппа': 'Philip\'s strike',

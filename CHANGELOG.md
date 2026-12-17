@@ -1,5 +1,17 @@
 # Изменения
 
+## 1.0.8
+- Fire on the floor: the helper did not see floor fire, arrows or telegraphed strikes at all (it read the game's effect list from the wrong place). Now it does, predicts Simon's fire before it appears, never advises standing in fire, and shows "GET OUT OF THE FIRE" with a frame on the nearest safe spot.
+- Where to stand: the model now knows execute (Lead Nail), wasted damage of the last bullet, measures your real damage in the fight (fire, lightning, aura...), allows for swarm imps hopping to the next lane, can advise a two-step plan ("stand here, then move to the thin frame") and corrects for its own planning delay.
+- Settings: size and opacity for every part of the overlay; "Stand between lanes" on/off; the Settings tab scrolls with the mouse wheel.
+- New "Map" tab: the whole catacomb map, where you are, open and locked doors, and the best path for your build.
+- After an update a "What's new" window lists the changes.
+- Огонь на полу: помощник вообще не видел огня на полу, стрел и ударов с предупреждением (читал список эффектов игры не оттуда). Теперь видит, заранее предсказывает огонь Симона, никогда не советует стоять в огне и показывает «УЙДИ ИЗ ОГНЯ» с рамкой на ближайшем безопасном месте.
+- Где стоять: модель знает добивание (Lead Nail) и потерю урона последней пулей, меряет ваш реальный урон в бою (огонь, молнии, аура...), учитывает прыжки беса-роя на соседнюю линию, может советовать план из двух шагов («встань тут, потом на тонкую рамку») и делает поправку на задержку своего расчёта.
+- Настройки: размер и прозрачность для каждой части оверлея; «Вставать между линиями» вкл/выкл; вкладка «Настройки» прокручивается колесиком.
+- Новая вкладка «Карта»: вся карта катакомб, где вы, открытые и запертые двери, лучший путь под вашу сборку.
+- После обновления появляется окно «Что нового».
+
 ## 1.0.7
 - Fix for the latest game update: it added a field to every item, and the helper read prices one field off (e.g. a 2250-gold trinket looked like 1125 marks), so shop ratings were wrong. The helper now takes the field order from the game itself, and rebuilds its data once after this update.
 - Исправление под последнее обновление игры: в предметах появилось новое поле, и помощник читал цены со сдвигом (например, тринкет за 2250 золота выглядел как 1125 меток), поэтому оценки в магазине были неверными. Теперь порядок полей берётся из самой игры, а данные один раз пересоберутся после этого обновления.

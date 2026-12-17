@@ -762,3 +762,68 @@ def catacomb_plan(cat, ids, ctx, room, keys=(), here_offers=()):
             verdict = (_T('Тратьте здесь: дальше по пути не лучше (%s %+.1f на 1000)') % (
                 CITY_RU.get(best_next['city'], best_next['city']), best_next['expected']), None)
     return lines, verdict
+
+
+def route_values(cat, ids, ctx, room, keys=()):
+    """Every path from `room` to an exit with what it offers, best open path first.
+
+    A path is worth the shops on it: for each shop, the expected best 'per 1000' among the items it will show
+    (shop_outlook: the shop draws `slots` random items from its pool, ranked for YOUR build). The banwall room
+    (Bologna) adds nothing here (it is a rune choice, not a purchase). Ties: fewer rooms first.
+    Returns [{'path', 'need', 'shops': [(city, expected)], 'score', 'open'}]."""
+    out = []
+    cache = {}
+    for p in routes(cat, room, keys):
+        shops = []
+        for r in p['path'][1:]:
+            c = ROOM_CITY.get(r)
+            if c:
+                if c not in cache:
+                    cache[c] = shop_outlook(cat, ids, ctx, c)
+                if cache[c]:
+                    shops.append((c, cache[c]['expected']))
+        out.append(dict(path=p['path'], need=p['need'], shops=shops, open=not p['need'],
+                        score=sum(max(0.0, v) for _, v in shops)))
+    out.sort(key=lambda x: (not x['open'], -x['score'], len(x['path'])))
+    return out
+
+
+def map_layout(cat):
+    """Columns for drawing the catacomb map: depth = longest chain of doors from a starting room; exits last.
+    Returns {room: (column, row)}."""
+    rooms = cat.catacombs.get('rooms') or {}
+    doors = cat.catacombs.get('doors') or []
+    depth = {}
+
+    def d(r, seen=()):
+        if r in depth:
+            return depth[r]
+        prev = [x['from'] for x in doors if x['to'] == r and x['from'] not in seen]
+        depth[r] = 0 if not prev else 1 + max(d(p, seen + (r,)) for p in prev)
+        return depth[r]
+    for r in rooms:
+        d(r)
+    last = max([depth[r] for r in rooms if rooms[r] != 'exit'] + [0]) + 1
+    cols = {}
+    for r in rooms:
+        cols.setdefault(last if rooms[r] == 'exit' else depth[r], []).append(r)
+    # order rooms in a column by where their neighbours are (fewer crossing doors), a few sweeps both ways
+    frac = {}
+    for c, lst in cols.items():
+        lst.sort()
+        for i, r in enumerate(lst):
+            frac[r] = (i + 0.5) / len(lst)
+    for _ in range(4):
+        for c in sorted(cols):
+            def key(r):
+                nb = [frac[x['from']] for x in doors if x['to'] == r and x['from'] in frac] + \
+                     [frac[x['to']] for x in doors if x['from'] == r and x['to'] in frac]
+                return (sum(nb) / len(nb)) if nb else frac[r]
+            cols[c].sort(key=key)
+            for i, r in enumerate(cols[c]):
+                frac[r] = (i + 0.5) / len(cols[c])
+    out = {}
+    for c, lst in cols.items():
+        for i, r in enumerate(lst):
+            out[r] = (c, i)
+    return out

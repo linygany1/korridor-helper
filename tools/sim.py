@@ -64,8 +64,150 @@ def heal_of(e, st, P):
     return 0.0, 0.0
 
 
-def snap(x):
-    return min(POSITIONS, key=lambda p: abs(p - x))
+def bullet_hp(hp, st):
+    """HP an enemy really soaks up: it dies only to whole bullets, so the last bullet's excess is wasted
+    (a 59-damage bullet on a 22-HP imp loses 37). Rounded up to whole main-gun bullets."""
+    d = st.get('damage', 0)
+    return math.ceil(hp / d - 1e-9) * d if d > 0 and hp > 0 else hp
+
+
+def shot_hp(e, st, exe):
+    """Damage the guns must deal to take this enemy down: whole bullets down to its execute floor.
+    Its real HP left at any moment = shot_hp left - (shot_hp at the start - HP at the start)."""
+    floor = 0.0 if e.get('boss') else exe * e.get('maxhp', e['hp'])
+    return bullet_hp(max(0.0, e['hp'] - floor), st)
+
+
+def execute_share(st):
+    """OpponentHealth.ExtraDamageEffect: an enemy dies at once when its HP <= ExecuteThreshold() * max HP,
+    ExecuteThreshold() = total 'execute' bonus / 100 (Lead Nail: 20)."""
+    return max(0.0, min(1.0, st['S'].get('execute', 0) / 100.0))
+
+
+class DamageMeter:
+    """Measures in the fight how much damage the hero REALLY deals, against what the model's guns would deal.
+
+    Many damage sources are not in the model (fire, plague, chain lightning, aura, holy attacks, echo, bats...),
+    and they differ from build to build. So: every frame, HP the enemies lost (drops only; an enemy that vanished
+    ahead of you counts down to its execute floor) is split into
+      - damage to enemies in the line of fire  -> compared with the model's ray damage  -> `scale` for the rays,
+      - damage to enemies outside it            -> spread over them                    -> `ambient` dps per enemy.
+    Both are sums over the last WINDOW seconds; with too little shooting in the window the values stay neutral.
+    """
+    WINDOW = 3.0
+    MIN_MODEL = 1.5            # seconds of main-gun damage the window must hold before `scale` is trusted
+    SCALE_MIN, SCALE_MAX = 0.25, 6.0
+    REACH = 16.0               # enemies farther ahead than this are not counted (off screen / not shot yet)
+
+    def __init__(self):
+        self.prev = {}         # id -> (hp, z, floor, in_ray)
+        self.rows = []         # (t, obs_ray, model_ray, obs_off, off_count_dt)
+        self.t = None
+
+    def _in_rays(self, enemies, st, P, px, pz):
+        """{id: model dps on it} for the current position, and the set of ids crossed by any ray."""
+        rays = [(math.tan(math.radians(a)), d) for a, d in weapon_rays(st, P)]
+        k_hit = 1 + int(st['S'].get('pierce', 0))
+        bhalf = (P['baseBulletSize'] + st['S'].get('bulletSize', 0)) / 2
+        dps, crossed = {}, set()
+        for tg, d in rays:
+            hits = []
+            for e in enemies:
+                dz = e['pos'][2] - pz
+                if 0.2 < dz <= self.REACH and abs(e['pos'][0] - (px + tg * dz)) <= bhalf + ENEMY_HALF * e.get('size', 1):
+                    hits.append((dz, e))
+                    crossed.add(e['ptr'])
+            hits.sort(key=lambda h: h[0])
+            for _, e in hits[:k_hit]:
+                if not e.get('blocks'):
+                    dps[e['ptr']] = dps.get(e['ptr'], 0.0) + d
+        return dps, crossed
+
+    def update(self, now, enemies, st, P, px, pz):
+        enemies = [e for e in enemies if not e.get('boss') and e['pos'][2] > pz - 0.5]
+        exe = execute_share(st)
+        cur = {e['ptr']: e for e in enemies}
+        dt = 0.0 if self.t is None else now - self.t
+        if self.t is not None and 0.0 < dt < 0.5:
+            obs_ray = obs_off = 0.0
+            for pid, (hp0, z0, floor0, in_ray) in self.prev.items():
+                e = cur.get(pid)
+                if e is not None:
+                    lost = max(0.0, hp0 - e['hp'])
+                elif z0 > pz + CONTACT_FRONT + 0.6:          # vanished ahead of you: shot down
+                    lost = bullet_hp(max(0.0, hp0 - floor0), st)     # whole bullets, as the model counts
+                else:
+                    continue                                 # reached you or walked past
+                if in_ray:
+                    obs_ray += lost
+                else:
+                    obs_off += lost
+            model = sum(self.dps.values()) * dt
+            n_off = sum(1 for pid, v in self.prev.items() if not v[3])
+            self.rows.append((now, obs_ray, model, obs_off, n_off * dt))
+        elif dt >= 0.5:
+            self.rows = []                                   # pause / gap: start over
+        self.rows = [r for r in self.rows if now - r[0] <= self.WINDOW]
+        self.t = now
+        self.dps, crossed = self._in_rays(enemies, st, P, px, pz)
+        self.prev = {e['ptr']: (e['hp'], e['pos'][2], exe * e.get('maxhp', e['hp']),
+                                e['ptr'] in self.dps or e['ptr'] in crossed)
+                     for e in enemies if e['pos'][2] - pz <= self.REACH}
+        return self.values(st)
+
+    def values(self, st):
+        """(scale for the model's ray damage, extra dps every enemy ahead takes from other sources)."""
+        obs = sum(r[1] for r in self.rows)
+        model = sum(r[2] for r in self.rows)
+        main = st['damage'] * st['shots'] * st['rate']
+        scale = 1.0
+        if model >= self.MIN_MODEL * main and model > 0:
+            scale = max(self.SCALE_MIN, min(self.SCALE_MAX, obs / model))
+        off_n = sum(r[4] for r in self.rows)
+        ambient = sum(r[3] for r in self.rows) / off_n if off_n >= 1.0 else 0.0
+        return scale, ambient
+
+
+# Lane hoppers: OpponentMovement_Swarm dashes to a free ADJACENT slot on a random timer (RandomDash /
+# OpponentsManager.NearestSwarmDashSlot) - not toward you. Rate of lane changes per second while approaching,
+# measured in recordings (Imp_Swarm changed lane in 77% of approaches from 8.5 m to 2.2 m, others 5-10%).
+HOP_RATE = {'Imp_Swarm': 0.77, 'Imp_Rat': 0.055, 'Imp_Scarce': 0.038, 'Flea': 0.027}
+HOP_MIN = 0.05
+HOP_WINDOW = 0.8     # a hop earlier than this before contact you see and dodge (the plan is redone every 0.1 s and
+                     # the dash itself takes 0.5 s): only a last-moment hop is a real risk
+
+
+def expand_hoppers(enemies, pz, v_default=6.0):
+    """An imp that may hop to the next lane before it reaches you becomes three weighted copies (its lane and the
+    lanes on both sides, weights = chances), so a spot is charged the EXPECTED contact, not a coin flip."""
+    out = []
+    for e in enemies:
+        rate = HOP_RATE.get(e['name'])
+        if not rate or e.get('boss') or 'w' in e:
+            out.append(e)
+            continue
+        v = -e['vz'] if e['vz'] is not None and e['vz'] < -0.2 else v_default
+        t = max(0.0, (e['pos'][2] - pz - CONTACT_FRONT) / v)
+        p = 1.0 - math.exp(-rate * min(t, HOP_WINDOW))
+        li = min(range(len(LANE_X)), key=lambda i: abs(LANE_X[i] - e['pos'][0]))
+        sides = [j for j in (li - 1, li + 1) if 0 <= j < len(LANE_X)]
+        if p < HOP_MIN or not sides:
+            out.append(e)
+            continue
+        out.append(dict(e, w=1.0 - p))
+        for j in sides:
+            x = e['pos'][0] + LANE_X[j] - LANE_X[li]
+            out.append(dict(e, pos=(x, e['pos'][1], e['pos'][2]), w=p / len(sides), ptr=('hop', e['ptr'], j)))
+    return out
+
+
+def with_meter(st, scale, ambient):
+    """Stats for the simulation with the measured damage (see DamageMeter)."""
+    return dict(st, dmg_scale=scale, ambient_dps=ambient)
+
+
+def snap(x, lanes_only=False):
+    return min(LANE_X if lanes_only else POSITIONS, key=lambda p: abs(p - x))
 
 
 def weapon_rays(st, P):
@@ -84,14 +226,17 @@ def weapon_rays(st, P):
 
 
 def simulate(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0, dt=0.05, v_default=6.0,
-             move_speed=4.0, back=None):
+             move_speed=4.0, back=None, snaps=()):
     """Stand at target_x (moving there from px0); with back=(t, x) go to x at time t (a detour: step aside to take
     enemies with the body, then return to the shooting spot). Returns dict(loss, value, gold, kills, events, ...)."""
-    rays = [(math.tan(math.radians(a)), d) for a, d in weapon_rays(st, P)]
+    scale, ambient = st.get('dmg_scale', 1.0), st.get('ambient_dps', 0.0)
+    rays = [(math.tan(math.radians(a)), d * scale) for a, d in weapon_rays(st, P)]
     k_hit = 1 + int(st['S'].get('pierce', 0))
     bhalf = (P['baseBulletSize'] + st['S'].get('bulletSize', 0)) / 2
     armor = st['armor']
-    es = [dict(e, hp=e['hp'], x=e['pos'][0], z=e['pos'][2], alive=True,
+    exe = execute_share(st)
+    es = [dict(e, hp=shot_hp(e, st, exe), x=e['pos'][0], z=e['pos'][2], alive=True,
+               waste=shot_hp(e, st, exe) - e['hp'], floor=0.0,
                v=(v_default if e['vz'] is None and not e.get('boss') else
                   -e['vz'] if e['vz'] is not None and e['vz'] < -0.05 else 0.0))
           for e in enemies]
@@ -105,12 +250,13 @@ def simulate(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0, dt
     keys_taken = [0]
 
     def take(e, t_take):
-        if is_key(e):
+        w = e.get('w', 1.0)
+        if is_key(e) and w >= 0.5:
             keys_taken[0] += 1
         # heal when the gem / mark is picked up: at once when taken with the body, later after a shot kill
         h, dmax = heal_of(e, st, P)
         if h > 0:
-            heals.setdefault(round(t_take, 2), []).append((h, dmax))
+            heals.setdefault(round(t_take, 2), []).append((h * w, dmax * w))
     blood = st['S'].get('bloodlustReloadSpeedMultiplier', 0) > 0
 
     def kill_bonus(e, t_kill, px_now):
@@ -123,7 +269,11 @@ def simulate(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0, dt
         return b
     px = px0
     t = 0.0
+    snap_at = {}
     while t < horizon:
+        for tm in snaps:                        # score so far at given moments (for two-step routes)
+            if tm not in snap_at and t >= tm - 1e-9:
+                snap_at[tm] = (loss, value, gold)
         # move toward the chosen spot (or back to the shooting spot after a detour)
         tx = target_x
         for bt, bx in (back if isinstance(back, list) else [back] if back else []):
@@ -148,46 +298,53 @@ def simulate(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0, dt
             for _, e in hits[:k_hit]:
                 if not e.get('blocks'):
                     e['hp'] -= dps * dt
+        if ambient > 0:                             # measured damage from sources outside the model
+            for e in alive:
+                if not e.get('boss') and 0.2 < e['z'] - pz <= DamageMeter.REACH:
+                    e['hp'] -= ambient * dt
         # deaths, troll blasts, contacts, movement
         for e in alive:
-            if e['hp'] <= 0 and e['alive']:
+            if e['hp'] <= e['floor'] and e['alive']:          # dead, or executed (Lead Nail)
                 e['alive'] = False
-                kills += 1
-                value += e.get('value', 1.0) + kill_bonus(e, t, px)
+                w = e.get('w', 1.0)                  # < 1: one of the places a lane-hopping imp may be
+                kills += w
+                value += w * (e.get('value', 1.0) + kill_bonus(e, t, px))
                 if e.get('item'):                    # the priest's gem stays on the floor until you take it
                     events.append(('gem', e.get('value', 1.0), e['name']))
                 take(e, t + max(0.0, (e['z'] - pz) / max(e['v'], 1.0)))
-                gold += e.get('money', 0.0)
+                gold += w * e.get('money', 0.0)
                 verdict[e['ptr']] = ('kill', 0, t)
                 if e.get('troll'):
                     n = 0
                     for o in es:
                         if o['alive'] and (o['x'] - e['x']) ** 2 + (o['z'] - e['z']) ** 2 <= TROLL_RADIUS ** 2:
                             o['alive'] = False
-                            kills += 1
+                            wo = o.get('w', 1.0)
+                            kills += wo
                             n += 1
-                            value += o.get('value', 1.0)
+                            value += wo * o.get('value', 1.0)
                             if o.get('item'):
                                 events.append(('gem', o.get('value', 1.0), o['name']))
                             take(o, t + max(0.0, (o['z'] - pz) / max(o['v'], 1.0)))
-                            gold += o.get('money', 0.0)
+                            gold += wo * o.get('money', 0.0)
                             verdict[o['ptr']] = ('blast', 0, t)
                     if n:
                         events.append(('blast', n, t))
                 continue
             e['z'] -= e['v'] * dt
             # enemies whose touch costs half your HP or more get a safety margin (you are not pixel-perfect)
-            big = e['hp'] - armor >= 0.5 * hp_now
+            big = e['hp'] - e['waste'] - armor >= 0.5 * hp_now
             front = CONTACT_FRONT + (DANGER_FRONT if big else 0.0)
             side = PLAYER_HALF + ENEMY_HALF * e.get('size', 1) + (DANGER_SIDE if big else 0.0)
             if e['z'] <= pz + front and e['z'] > pz - 0.6 and abs(e['x'] - px) <= side:
-                cost = max(0.0, e['hp'] - armor)
+                w = e.get('w', 1.0)
+                cost = w * max(0.0, e['hp'] - e['waste'] - armor)     # its real HP left (expected, for hoppers)
                 loss += cost
                 hp -= cost
                 take(e, t)
                 e['alive'] = False
-                value += e.get('value', 1.0) + kill_bonus(e, t, px)
-                gold += e.get('money', 0.0)
+                value += w * (e.get('value', 1.0) + kill_bonus(e, t, px))
+                gold += w * e.get('money', 0.0)
                 verdict[e['ptr']] = ('body', cost, t)
                 if e.get('item'):
                     events.append(('gem', e.get('value', 1.0), e['name']))
@@ -225,14 +382,14 @@ def simulate(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0, dt
             heal += got
     return dict(loss=loss, value=value, gold=gold, kills=kills, events=events, verdict=verdict, x=target_x,
                 back=back, heal=heal, net=max(0.0, loss - heal), hp_min=hp_min, hp_min_near=hp_min_near,
-                keys=keys_taken[0])
+                keys=keys_taken[0], snaps=snap_at)
 
 
 simulate_py = simulate          # reference version (pure Python), kept for checks
 
 
 def simulate_np(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0, dt=0.05, v_default=6.0,
-                move_speed=4.0, back=None):
+                move_speed=4.0, back=None, snaps=()):
     """Same model as simulate_py with the per-enemy work in numpy arrays (5-10x faster with hundreds of enemies).
     One deliberate difference: an enemy blown up by a troll this step no longer moves on and touches you."""
     import numpy as np
@@ -240,21 +397,27 @@ def simulate_np(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0,
     if n == 0:
         return simulate_py(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon, dt, v_default,
                            move_speed, back)
-    rays = [(math.tan(math.radians(a)), d) for a, d in weapon_rays(st, P)]
+    scale, ambient = st.get('dmg_scale', 1.0), st.get('ambient_dps', 0.0)
+    rays = [(math.tan(math.radians(a)), d * scale) for a, d in weapon_rays(st, P)]
     k_hit = 1 + int(st['S'].get('pierce', 0))
     bhalf = (P['baseBulletSize'] + st['S'].get('bulletSize', 0)) / 2
     armor = st['armor']
     X = np.array([e['pos'][0] for e in enemies], dtype=float)
     Z = np.array([e['pos'][2] for e in enemies], dtype=float)
-    HP = np.array([e['hp'] for e in enemies], dtype=float)
+    exe = execute_share(st)
+    HP = np.array([shot_hp(e, st, exe) for e in enemies], dtype=float)
+    WASTE = HP - np.array([e['hp'] for e in enemies], dtype=float)
+    FLOOR = np.zeros(n)
     V = np.array([v_default if e['vz'] is None and not e.get('boss') else
                   -e['vz'] if e['vz'] is not None and e['vz'] < -0.05 else 0.0 for e in enemies], dtype=float)
     SIZE = np.array([e.get('size', 1) for e in enemies], dtype=float)
     BLOCKS = np.array([bool(e.get('blocks')) for e in enemies])
+    BOSS = np.array([bool(e.get('boss')) for e in enemies])
     ALIVE = np.ones(n, dtype=bool)
     HW = bhalf + ENEMY_HALF * SIZE
     SIDE = PLAYER_HALF + ENEMY_HALF * SIZE
     VAL = [e.get('value', 1.0) for e in enemies]
+    WT = [e.get('w', 1.0) for e in enemies]           # < 1: one of the places a lane-hopping imp may be
     loss = value = gold = heal = 0.0
     kills, events, verdict = 0, [], {}
     hp, hp_max = hp_now, max(st.get('hp', hp_now), hp_now)
@@ -267,11 +430,12 @@ def simulate_np(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0,
 
     def take(e, t_take):
         nonlocal keys_taken
-        if is_key(e):
+        w = e.get('w', 1.0)
+        if is_key(e) and w >= 0.5:
             keys_taken += 1
         h, dmax = heal_of(e, st, P)
         if h > 0:
-            heals.setdefault(round(t_take, 2), []).append((h, dmax))
+            heals.setdefault(round(t_take, 2), []).append((h * w, dmax * w))
 
     def kill_bonus(i, t_kill, px_now):
         b = 0.0
@@ -286,7 +450,11 @@ def simulate_np(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0,
         return t + max(0.0, (Z[i] - pz) / max(V[i], 1.0))
     px = px0
     t = 0.0
+    snap_at = {}
     while t < horizon:
+        for tm in snaps:
+            if tm not in snap_at and t >= tm - 1e-9:
+                snap_at[tm] = (float(loss), float(value), float(gold))
         tx = target_x
         for bt, bx in backs:
             if t >= bt:
@@ -310,30 +478,33 @@ def simulate_np(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0,
                 if c.size:
                     c = c[~BLOCKS[c]]
                     HP[c] -= dps * dt
+            if ambient > 0:
+                amb = ai[front_ok & (dz <= DamageMeter.REACH) & ~BOSS[ai]]
+                HP[amb] -= ambient * dt
             # deaths and troll blasts
-            for i in ai[HP[ai] <= 0].tolist():
+            for i in ai[HP[ai] <= FLOOR[ai]].tolist():
                 if not ALIVE[i]:
                     continue                                   # already blown up this step
                 e = enemies[i]
                 ALIVE[i] = False
-                kills += 1
-                value += VAL[i] + kill_bonus(i, t, px)
+                kills += WT[i]
+                value += WT[i] * (VAL[i] + kill_bonus(i, t, px))
                 if e.get('item'):
                     events.append(('gem', VAL[i], e['name']))
                 take(e, eta(i, t))
-                gold += e.get('money', 0.0)
+                gold += WT[i] * e.get('money', 0.0)
                 verdict[e['ptr']] = ('kill', 0, t)
                 if e.get('troll'):
                     near = np.flatnonzero(ALIVE & ((X - X[i]) ** 2 + (Z - Z[i]) ** 2 <= TROLL_RADIUS ** 2)).tolist()
                     for j in near:
                         o = enemies[j]
                         ALIVE[j] = False
-                        kills += 1
-                        value += VAL[j]
+                        kills += WT[j]
+                        value += WT[j] * VAL[j]
                         if o.get('item'):
                             events.append(('gem', VAL[j], o['name']))
                         take(o, eta(j, t))
-                        gold += o.get('money', 0.0)
+                        gold += WT[j] * o.get('money', 0.0)
                         verdict[o['ptr']] = ('blast', 0, t)
                     if near:
                         events.append(('blast', len(near), t))
@@ -342,19 +513,19 @@ def simulate_np(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0,
             if mv.size:
                 Z[mv] -= V[mv] * dt
                 zc = Z[mv]
-                big = (HP[mv] - armor) >= 0.5 * hp_now
+                big = (HP[mv] - WASTE[mv] - armor) >= 0.5 * hp_now
                 front = CONTACT_FRONT + np.where(big, DANGER_FRONT, 0.0)
                 side = SIDE[mv] + np.where(big, DANGER_SIDE, 0.0)
                 contact = (zc <= pz + front) & (zc > pz - 0.6) & (np.abs(X[mv] - px) <= side)
                 for i in mv[contact].tolist():
                     e = enemies[i]
-                    cost = max(0.0, HP[i] - armor)
+                    cost = WT[i] * max(0.0, HP[i] - WASTE[i] - armor)
                     loss += cost
                     hp -= cost
                     take(e, t)
                     ALIVE[i] = False
-                    value += VAL[i] + kill_bonus(i, t, px)
-                    gold += e.get('money', 0.0)
+                    value += WT[i] * (VAL[i] + kill_bonus(i, t, px))
+                    gold += WT[i] * e.get('money', 0.0)
                     verdict[e['ptr']] = ('body', cost, t)
                     if e.get('item'):
                         events.append(('gem', VAL[i], e['name']))
@@ -390,7 +561,7 @@ def simulate_np(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0,
             heal += got
     return dict(loss=float(loss), value=float(value), gold=float(gold), kills=kills, events=events, verdict=verdict,
                 x=target_x, back=back, heal=float(heal), net=float(max(0.0, loss - heal)), hp_min=float(hp_min),
-                hp_min_near=float(hp_min_near), keys=keys_taken)
+                hp_min_near=float(hp_min_near), keys=keys_taken, snaps=snap_at)
 
 
 NP_FROM = 80                    # numpy pays off from ~80 enemies (fixed per-step cost below that)
@@ -420,15 +591,82 @@ def hp_cost(r, st, hp_now):
     return w * r['net'] / max(hp_now, 1)
 
 
-def choose_spot(enemies, hazards, st, P, hp_now, px, pz, gold_weight=0.02):
-    """Evaluate the 11 standing spots; returns (best, all results). Lethal spots are excluded."""
+def ahead_of_time(enemies, hazards, lag):
+    """The plan is made from a frame that is `lag` seconds old by the time it is shown (it runs in another
+    process): move enemies on by their speed and bring hazard timers forward, so the advice fits the moment
+    it is on screen."""
+    if lag <= 0:
+        return enemies, hazards
+    en = [dict(e, pos=(e['pos'][0], e['pos'][1], e['pos'][2] + e['vz'] * lag)) if e.get('vz') and e['vz'] < -0.2
+          and not e.get('boss') else e for e in enemies]
+    hz = []
+    for h in hazards:
+        h = dict(h)
+        for k in ('start', 'end', 'at'):
+            if k in h:
+                h[k] = h[k] - lag
+        if h.get('end', 1.0) > 0 and h.get('at', 1.0) > -0.1:
+            hz.append(h)
+    return en, hz
+
+
+ROUTE_T = (1.0, 2.0)    # moments to switch spots in a two-step route
+ROUTE_TOP = 4           # routes simulated exactly (the best by the estimate below)
+
+
+def two_step_routes(res, enemies, hazards, st, P, hp_now, px, pz, gold_weight):
+    """'Stand at A, after T seconds go to B'. Standing on one spot for the whole 8 s blames A for threats that come
+    late (you will have moved by then) and misses spots that are good now but not later. Each pair (A, T, B) is
+    first estimated from the one-spot runs (A's score until T + B's score after T), then the best few are
+    simulated exactly. Returns the simulated routes (scored like choose_spot's spots)."""
+    def part(r, tm):
+        return r.get('snaps', {}).get(tm, (r['loss'], r['value'], r['gold']))
+
+    def lin(loss, value, gold):
+        return value + gold_weight * gold - HP_W_SAFE * loss / max(hp_now, 1)
+    ok = [r for r in res if not r['lethal']]
+    floor = max((lin(r['loss'], r['value'], r['gold']) - MOVE_COST * abs(r['x'] - px) for r in ok), default=-1e9)
+    est = []
+    for a in res:
+        for tm in ROUTE_T:
+            la, va, ga = part(a, tm)
+            for b in res:
+                if abs(b['x'] - a['x']) < 0.5:
+                    continue
+                lb, vb, gb = part(b, tm)
+                e = (lin(la, va, ga) + lin(b['loss'] - lb, b['value'] - vb, b['gold'] - gb)
+                     - MOVE_COST * (abs(a['x'] - px) + abs(b['x'] - a['x'])))
+                if e > floor + 0.1:
+                    est.append((e, a['x'], tm, b['x']))
+    est.sort(reverse=True)
+    out = []
+    for _, xa, tm, xb in est[:ROUTE_TOP]:
+        r = simulate(enemies, hazards, st, P, hp_now, px, pz, xa, move_speed=max(st['speed'], 1.0), back=(tm, xb))
+        r['lethal'] = r['hp_min_near'] <= hp_now * 0.1
+        r['score'] = (r['value'] + gold_weight * r['gold'] - hp_cost(r, st, hp_now)
+                      - MOVE_COST * (abs(xa - px) + abs(xb - xa)) - 0.05 - (1e6 if r['lethal'] else 0))
+        r['route2'] = True
+        r['bodies'] = sum(1 for ev in r['events'] if ev[0] == 'body')
+        out.append(r)
+    return out
+
+
+def choose_spot(enemies, hazards, st, P, hp_now, px, pz, gold_weight=0.02, lanes_only=False):
+    """Evaluate the 11 standing spots (6 lane centres with lanes_only: the 'stand between lanes' setting is off);
+    returns (best, all results). Lethal spots are excluded."""
+    enemies = expand_hoppers(enemies, pz)
+    spots = LANE_X if lanes_only else POSITIONS
+
+    def fit(x):                               # a run-under-the-target spot: its lane when between lanes is off
+        return min(LANE_X, key=lambda l: abs(l - x)) if lanes_only else x
     res = []
-    for x in POSITIONS:
-        r = simulate(enemies, hazards, st, P, hp_now, px, pz, x, move_speed=max(st['speed'], 1.0))
+    for x in spots:
+        r = simulate(enemies, hazards, st, P, hp_now, px, pz, x, move_speed=max(st['speed'], 1.0), snaps=ROUTE_T)
         r['lethal'] = r['hp_min_near'] <= hp_now * 0.1
         r['score'] = (r['value'] + gold_weight * r['gold'] - hp_cost(r, st, hp_now)
                       - MOVE_COST * abs(x - px) - (1e6 if r['lethal'] else 0))
         res.append(r)
+    res += two_step_routes(res, enemies, hazards, st, P, hp_now, px, pz, gold_weight)
     best = max(res, key=lambda r: r['score'])
     if best['lethal']:
         # nowhere is safe: take the spot where the deadly contact comes LATEST (escape first, loot never)
@@ -470,7 +708,7 @@ def choose_spot(enemies, hazards, st, P, hp_now, px, pz, gold_weight=0.02):
         if abs(a['pos'][0] - base['x']) < 0.5:
             continue                          # the shooting spot already takes it
         sgn = 1.0 if base['x'] > a['pos'][0] else -1.0
-        xa = a['pos'][0] + sgn * reach * a.get('size', 1)
+        xa = fit(a['pos'][0] + sgn * reach * a.get('size', 1))
         r = score_of(simulate(enemies, hazards, st, P, hp_now, px, pz, xa, move_speed=ms,
                               back=(ta + 0.1, base['x'])), xa)
         r['chain'] = [a['name']]
@@ -482,8 +720,8 @@ def choose_spot(enemies, hazards, st, P, hp_now, px, pz, gold_weight=0.02):
             # stand at the edge of A's contact zone nearest to B, then run to the near edge of B's zone
             reach = PLAYER_HALF + ENEMY_HALF - 0.05
             sgn = 1.0 if b['pos'][0] > a['pos'][0] else -1.0
-            xa = a['pos'][0] + sgn * reach * a.get('size', 1)
-            xb = b['pos'][0] - sgn * reach * b.get('size', 1)
+            xa = fit(a['pos'][0] + sgn * reach * a.get('size', 1))
+            xb = fit(b['pos'][0] - sgn * reach * b.get('size', 1))
             if abs(a['pos'][0] - b['pos'][0]) < 0.3:
                 continue
             r = score_of(simulate(enemies, hazards, st, P, hp_now, px, pz, xa, move_speed=ms,
@@ -506,8 +744,8 @@ def choose_spot(enemies, hazards, st, P, hp_now, px, pz, gold_weight=0.02):
                 if abs(c['pos'][0] - b['pos'][0]) < 0.3:
                     continue
                 sg2 = 1.0 if c['pos'][0] > b['pos'][0] else -1.0
-                xb2 = b['pos'][0] + sg2 * reach * b.get('size', 1)
-                xc = c['pos'][0] - sg2 * reach * c.get('size', 1)
+                xb2 = fit(b['pos'][0] + sg2 * reach * b.get('size', 1))
+                xc = fit(c['pos'][0] - sg2 * reach * c.get('size', 1))
                 r = score_of(simulate(enemies, hazards, st, P, hp_now, px, pz, xa, move_speed=ms,
                                       back=[(ta + 0.05, xb2), (tb + 0.05, xc)]), xa)
                 r['route'], r['back'] = r['back'], r['back'][0]      # first step drives the UI / hysteresis
@@ -516,7 +754,7 @@ def choose_spot(enemies, hazards, st, P, hp_now, px, pz, gold_weight=0.02):
                 if r['score'] > best['score']:
                     best = r
     # detours: step to a side spot while enemies there arrive (take them with the body), then come back
-    for x in POSITIONS:
+    for x in spots:
         if not 0.3 < abs(x - base['x']) <= DETOUR_MAX:
             continue
         arr = []
@@ -569,6 +807,8 @@ def explain(best, here):
         names = {'GoldenImp': _T('золотой имп'), 'MarkImp': _T('имп метки')}
         ch = [names.get(n, _T('жрец') if n.startswith('Priest') else n) for n in best['chain']]
         why.insert(0, (_T('забрать подряд: %s') % ' → '.join(ch)) if len(ch) > 1 else _T('забрать %s и назад') % ch[0])
+    elif best.get('route2'):
+        why.insert(0, _T('встань тут, через %.0f с перейди на тонкую рамку') % best['back'][0])
     elif best.get('back'):
         why.insert(0, _T('сбоку телом %d и назад стрелять') % best.get('bodies', 0))
     return ', '.join(why) or _T('чуть выгоднее')

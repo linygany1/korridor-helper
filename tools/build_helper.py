@@ -58,6 +58,7 @@ STARTUP_NOTICE = []          # [text, 'bad'|'warn'] from the self-check after a 
 SETTINGS = [
     (_T('Коридор'), [
         ('advice', _T('Совет, где стоять'), _T('зелёная рамка, «уйди», пояснение')),
+        ('between', _T('Вставать между линиями'), _T('выкл: советует только центры шести линий')),
         ('targets', _T('Ключевые цели'), _T('рамки жрецов, золотых импов и импов метки')),
         ('rays', _T('Лучи к целям'), _T('линия от героя и номер линии цели')),
         ('lanes', _T('Линии и где стою'), _T('разметка шести линий, ваша линия, кольцо под героем')),
@@ -87,6 +88,66 @@ try:
     from esp import DEFAULT_OPTS as E_DEFAULTS
 except Exception:  # pragma: no cover
     E_DEFAULTS = {'detail': False, 'record': False}
+
+
+VISUAL = ('advice', 'targets', 'rays', 'lanes', 'hazards', 'gates', 'epiphany', 'boss', 'shop', 'runes', 'route',
+          'secrets')                 # overlay parts with their own size / opacity (esp.VISUAL_GROUPS)
+
+
+class ScrollFrame(tk.Frame):
+    """A frame whose content scrolls (scrollbar and mouse wheel) when the window is too small for it.
+    Put widgets into .body."""
+    def __init__(self, master, bg):
+        super().__init__(master, bg=bg)
+        self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0)
+        sb = tk.Scrollbar(self, command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=sb.set)
+        sb.pack(side='right', fill='y')
+        self.canvas.pack(side='left', fill='both', expand=True)
+        self.body = tk.Frame(self.canvas, bg=bg)
+        win = self.canvas.create_window(0, 0, window=self.body, anchor='nw')
+        self.body.bind('<Configure>', lambda e: self.canvas.configure(scrollregion=self.canvas.bbox('all')))
+        self.canvas.bind('<Configure>', lambda e: self.canvas.itemconfigure(win, width=e.width))
+        # the wheel scrolls this frame while the pointer is over it
+        self.bind('<Enter>', lambda e: self.bind_all('<MouseWheel>', self._wheel))
+        self.bind('<Leave>', lambda e: self.unbind_all('<MouseWheel>'))
+
+    def _wheel(self, e):
+        if self.canvas.yview() != (0.0, 1.0):
+            self.canvas.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 else 1), 'units')
+
+
+def _vtuple(v):
+    try:
+        return tuple(int(x) for x in str(v).split('.'))
+    except ValueError:
+        return (0,)
+
+
+def whats_new(seen, current, lang='ru', path=None, limit=5):
+    """CHANGELOG.md sections newer than `seen` up to `current`, lines in the interface language
+    (the file has each change in English and in Russian). Returns [(version, [lines])], newest first."""
+    path = path or os.path.join(B.ROOT, 'CHANGELOG.md')
+    try:
+        text = open(path, encoding='utf-8').read()
+    except OSError:
+        return []
+    out, cur = [], None
+    for line in text.splitlines():
+        if line.startswith('## '):
+            v = line[3:].strip()
+            cur = (v, []) if _vtuple(seen) < _vtuple(v) <= _vtuple(current) else None
+            if cur:
+                out.append(cur)
+        elif cur and line.startswith('- '):
+            ru = any('а' <= ch.lower() <= 'я' for ch in line)
+            if ru == (lang == 'ru'):
+                cur[1].append(line[2:])
+    for v, lines in out:                       # an old section with one language only: show what is there
+        if not lines:
+            lines += [ln[2:] for ln in text.split('## ' + v, 1)[1].split('\n## ', 1)[0].splitlines()
+                      if ln.startswith('- ')]
+    return [o for o in sorted(out, key=lambda o: _vtuple(o[0]), reverse=True) if o[1]][:limit]
 
 
 def load_overlay_cfg():
@@ -157,6 +218,7 @@ class App:
         self.apply_rune_order()
         self.esp_on = tk.BooleanVar(value=self.cfg.get('overlay', True))
         self.opt_vars = {}
+        self.num_vars = {}
         if not demo and L is not None:
             try:
                 import esp as E
@@ -270,13 +332,62 @@ class App:
             self.j_text.tag_configure(tag, foreground=col)
         self.j_text.tag_configure('h', font=('Segoe UI', 10, 'bold'))
         self.j_runs, self.j_render_t, self.j_view = {}, 0.0, 'analysis'
+        self.build_map_tab(nb)
         self.build_settings_tab(nb)
         self.build_runes_tab(nb)
+        self.nb = nb
         if not demo and self.options().get('update', True):
             threading.Thread(target=self.check_update, daemon=True).start()
         self.rows = {}
         self.render_journal(True)
+        if not demo:
+            root.after(800, self.show_whats_new)
         self.tick()
+
+    def show_whats_new(self):
+        """After an update: a window with what changed since the version this helper last ran."""
+        try:
+            from version import __version__ as ver
+        except Exception:
+            return
+        seen = self.cfg.get('seen_version')
+        if seen is None:
+            # first start of a helper that has this window: an existing user (settings saved) sees this version's
+            # notes once, a fresh install sees nothing
+            seen = '0' if self.cfg else ver
+            if self.cfg:
+                prev = [v for v, _ in whats_new('0', ver, limit=99)]
+                seen = prev[1] if len(prev) > 1 else '0'
+        if _vtuple(seen) >= _vtuple(ver):
+            self.remember_version(ver)
+            return
+        import i18n
+        notes = whats_new(seen, ver, i18n.LANG)
+        self.remember_version(ver)
+        if not notes:
+            return
+        win = tk.Toplevel(self.root)
+        win.title(_T('Что нового в %s') % ver)
+        win.configure(bg=BG)
+        win.attributes('-topmost', True)
+        win.geometry('560x420')
+        tk.Button(win, text=_T('Понятно'), bg='#2a2a32', fg=FG, relief='flat', activebackground='#3a3a48',
+                  command=win.destroy).pack(side='bottom', pady=(0, 8))
+        txt = tk.Text(win, bg='#1e1e24', fg=FG, wrap='word', relief='flat', font=('Segoe UI', 10))
+        txt.pack(fill='both', expand=True, padx=8, pady=8)
+        txt.tag_configure('h', font=('Segoe UI', 11, 'bold'), foreground=ACC)
+        for v, lines in notes:
+            txt.insert('end', _T('Версия %s\n') % v, 'h')
+            for ln in lines:
+                txt.insert('end', '• ' + ln + '\n\n')
+        txt.configure(state='disabled')
+
+    def remember_version(self, ver):
+        if self.cfg.get('seen_version') != ver:
+            self.cfg['seen_version'] = ver
+            cfg = load_overlay_cfg()
+            cfg['seen_version'] = ver
+            save_overlay_cfg(cfg)
 
     # ---------------------------------------------------------------- data
     def tick(self):
@@ -303,6 +414,10 @@ class App:
         except Exception as ex:  # half-written file etc.: try again next tick
             self.status.config(text=_T('Ошибка чтения сохранения: %s') % ex, fg=BAD)
         self.render_journal()
+        try:
+            self.render_map()
+        except Exception:
+            pass
         if self.esp is not None and self.esp.enabled != self.esp_on.get():
             self.esp_on.set(self.esp.enabled)
             self.toggle_esp()
@@ -374,8 +489,9 @@ class App:
     def build_settings_tab(self, nb):
         tab = tk.Frame(nb, bg=BG)
         nb.add(tab, text=_T('Настройки'))
-        canvas_ = tk.Frame(tab, bg=BG)
-        canvas_.pack(fill='both', expand=True, padx=6, pady=4)
+        sf = ScrollFrame(tab, BG)
+        sf.pack(fill='both', expand=True, padx=6, pady=4)
+        canvas_ = sf.body
         import i18n
         lrow = tk.Frame(canvas_, bg=BG)
         lrow.pack(fill='x', pady=(4, 0))
@@ -397,8 +513,18 @@ class App:
                 row.pack(fill='x')
                 tk.Checkbutton(row, text=text, variable=v, bg=BG, fg=FG, selectcolor=BG, activebackground=BG,
                                anchor='w', command=self.toggle_esp).pack(side='left')
+                if key in VISUAL:                  # size and opacity of this part of the overlay
+                    for pre, lo, hi, tip in (('alpha_', 10, 100, _T('непрозр. %')), ('size_', 50, 250, _T('размер %'))):
+                        nv = self.num_vars[pre + key] = tk.IntVar(value=int(self.cfg.get(pre + key, 100)))
+                        sp = tk.Spinbox(row, from_=lo, to=hi, increment=10, width=4, textvariable=nv,
+                                        command=self.toggle_esp, bg='#2a2a32', fg=FG, buttonbackground='#2a2a32',
+                                        insertbackground=FG, relief='flat', justify='right')
+                        sp.pack(side='right', padx=(0, 4))
+                        sp.bind('<Return>', lambda e: self.toggle_esp())
+                        sp.bind('<FocusOut>', lambda e: self.toggle_esp())
+                        tk.Label(row, text=tip, bg=BG, fg=DIM).pack(side='right')
                 if hint:
-                    tk.Label(row, text=hint, bg=BG, fg=DIM, anchor='w').pack(side='left', padx=4)
+                    tk.Label(canvas_, text='      ' + hint, bg=BG, fg=DIM, anchor='w').pack(fill='x')
         bar = tk.Frame(canvas_, bg=BG)
         bar.pack(fill='x', pady=(12, 0))
         tk.Button(bar, text=_T('Всё включить'), bg='#2a2a32', fg=FG, relief='flat', activebackground='#3a3a48',
@@ -409,6 +535,114 @@ class App:
                                'Помощник только читает память игры и ничего в ней не меняет.'),
                  bg=BG, fg=DIM, anchor='w', justify='left').pack(fill='x', pady=(12, 0))
         self.toggle_esp(save=False)
+
+    # ---------------------------------------------------------------- catacomb map
+    MAP_COL = {'shop': '#ffcc66', 'banwall': '#c070ff', 'room': '#8a8a94', 'exit': '#ff6b6b'}
+
+    def build_map_tab(self, nb):
+        """The whole catacomb map from the game files: rooms, doors, keys, where you are, the open paths
+        and the best one for your build (shops ahead, see builder.route_values)."""
+        tab = tk.Frame(nb, bg=BG)
+        nb.add(tab, text=_T('Карта'))
+        self.map_tab = tab
+        self.map_canvas = tk.Canvas(tab, bg='#1e1e24', highlightthickness=0, height=330)
+        self.map_canvas.pack(fill='x', padx=4, pady=(4, 0))
+        self.map_canvas.bind('<Configure>', lambda e: self.render_map(force=True))
+        self.map_text = tk.Text(tab, bg='#1e1e24', fg=FG, wrap='word', relief='flat', font=('Segoe UI', 10), height=10)
+        self.map_text.pack(fill='both', expand=True, padx=4, pady=4)
+        for tag_, col in (('good', GOOD), ('bad', BAD), ('tip', ACC), ('info', FG), ('dim', DIM)):
+            self.map_text.tag_configure(tag_, foreground=col)
+        self.map_text.tag_configure('h', font=('Segoe UI', 10, 'bold'))
+        self.map_sig = None
+
+    def map_state(self):
+        ms = getattr(self.esp, 'map_state', None) if self.esp is not None else None
+        if ms:
+            return ms
+        return dict(room=None, keys=[], ids=list(self.ids), ctx=dict(self.ctx), stage=self.ctx.get('stage') or 0)
+
+    def render_map(self, force=False):
+        if not hasattr(self, 'map_canvas') or (not force and self.nb.select() != str(self.map_tab)):
+            return
+        ms = self.map_state()
+        sig = (ms.get('room'), tuple(ms.get('keys') or ()), len(ms.get('ids') or ()), ms.get('stage'),
+               self.map_canvas.winfo_width(), self.map_canvas.winfo_height())
+        if sig == self.map_sig and not force:
+            return
+        self.map_sig = sig
+        cat = self.cat
+        rooms = cat.catacombs.get('rooms') or {}
+        doors = cat.catacombs.get('doors') or []
+        lay = B.map_layout(cat)
+        room, keys = ms.get('room'), set(ms.get('keys') or ())
+        vals = B.route_values(cat, ms.get('ids') or [], ms.get('ctx') or {}, room, keys) if room else []
+        best = vals[0] if vals and vals[0]['open'] else None
+        on_open = {(a, b) for v in vals if v['open'] for a, b in zip(v['path'], v['path'][1:])}
+        on_best = set(zip(best['path'], best['path'][1:])) if best else set()
+        c = self.map_canvas
+        c.delete('all')
+        W, H = max(c.winfo_width(), 300), max(c.winfo_height(), 200)
+        ncol = max(col for col, _ in lay.values()) + 1
+        rows_in = {}
+        for col, row in lay.values():
+            rows_in[col] = max(rows_in.get(col, 0), row + 1)
+        bw, bh = min(118, W / ncol - 12), 30
+
+        def pos(r):
+            col, row = lay[r]
+            n = rows_in[col]
+            return 10 + bw / 2 + col * (W - 20 - bw) / max(ncol - 1, 1), (row + 0.5) * H / n
+        for d in doors:
+            if d['from'] not in lay or d['to'] not in lay:
+                continue
+            (x0, y0), (x1, y1) = pos(d['from']), pos(d['to'])
+            locked = d['key'] and d['key'] not in keys
+            e = (d['from'], d['to'])
+            col = GOOD if e in on_best else (FG if e in on_open else ('#55555f' if locked else DIM))
+            c.create_line(x0 + bw / 2, y0, x1 - bw / 2, y1, fill=col, width=3 if e in on_best else 1,
+                          dash=(4, 3) if locked else None, arrow='last')
+            if d['key']:
+                c.create_text((x0 + x1) / 2, (y0 + y1) / 2 - 8, text='🔑%d' % d['key'],
+                              fill=DIM if locked else GOOD, font=('Segoe UI', 8))
+        for r, kind in rooms.items():
+            if r not in lay:
+                continue
+            x, y = pos(r)
+            here = r == room
+            c.create_rectangle(x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2, fill='#2a2a32',
+                               outline='#7fe3ff' if here else self.MAP_COL.get(kind, DIM), width=3 if here else 1)
+            name = B.room_ru(cat, r).replace(_T('выход '), '⇥ ')
+            c.create_text(x, y, text=name[:18], fill=self.MAP_COL.get(kind, FG), font=('Segoe UI', 8, 'bold'),
+                          width=bw - 4)
+            if here:
+                c.create_text(x, y - bh / 2 - 8, text=_T('вы здесь'), fill='#7fe3ff', font=('Segoe UI', 8, 'bold'))
+        # text: paths and why
+        t = self.map_text
+        t.delete('1.0', 'end')
+        t.insert('end', _T('Обозначения: жёлтые — магазины, фиолетовая — бан рун, серые — пустые комнаты, '
+                           'красные — выходы на уровни. Пунктир — дверь закрыта (нужен ключ 🔑).\n'), 'dim')
+        if not room:
+            t.insert('end', _T('\nГде вы, видно только в катакомбах при запущенной игре и включённом оверлее.\n'), 'tip')
+        else:
+            t.insert('end', _T('\nВы в: %s\n') % B.room_ru(cat, room), 'h')
+            if best:
+                t.insert('end', _T('Лучший путь (зелёный): ') + ' → '.join(B.room_ru(cat, r) for r in best['path'][1:])
+                         + '\n', 'good')
+            for v in vals:
+                shops = ', '.join('%s %+.1f' % (B.CITY_RU.get(cty, cty), val) for cty, val in v['shops']) or _T('без магазинов')
+                line = '  ' + ' → '.join(B.room_ru(cat, r) for r in v['path'][1:]) + '   [' + shops + ']'
+                if v['need']:
+                    line += _T('  нужно: ') + ', '.join(B.KEY_RU.get(k, str(k)) for k in v['need'])
+                t.insert('end', line + '\n', 'info' if v['open'] else 'dim')
+            verdict = ms.get('verdict')
+            if verdict:
+                t.insert('end', '\n' + verdict[0] + '\n', 'tip')
+        if (ms.get('stage') or 0) >= B.SORBONNE_AFTER:
+            t.insert('end', _T('\nПосле %d боевых этапов любой боевой выход ведёт в Сорбонну.\n') % B.SORBONNE_AFTER, 'tip')
+        t.insert('end', _T('\nКак выбирается лучший путь: каждый магазин на пути оценивается под вашу сборку — '
+                           'сколько в среднем даст лучший из товаров, которые он покажет (на 1000 золота). Путь '
+                           'стоит сумму своих магазинов; из открытых путей лучший — с наибольшей суммой, при '
+                           'равенстве короче. Сложность уровня за выходом и клады не учитываются.\n'), 'dim')
 
     # ---------------------------------------------------------------- my rune order
     def build_runes_tab(self, nb):
@@ -518,10 +752,20 @@ class App:
     def set_all(self, value):
         for k, v in self.opt_vars.items():
             v.set(E_DEFAULTS.get(k, True) if value is None else (value if k != 'detail' else v.get()))
+        if value is None:                          # 'defaults' also resets sizes and opacity
+            for v in self.num_vars.values():
+                v.set(100)
         self.toggle_esp()
 
     def options(self):
-        return {k: v.get() for k, v in self.opt_vars.items()}
+        out = {k: v.get() for k, v in self.opt_vars.items()}
+        for k, v in self.num_vars.items():
+            try:
+                lo, hi = (10, 100) if k.startswith('alpha_') else (50, 250)
+                out[k] = max(lo, min(hi, int(v.get())))
+            except (tk.TclError, ValueError):
+                out[k] = 100                           # half-typed number
+        return out
 
     def toggle_esp(self, save=True):
         opts = self.options()
@@ -531,7 +775,7 @@ class App:
             self.esp.opts.update(opts)
         if save:
             cfg = dict(opts, overlay=self.esp_on.get())
-            for k in ('rune_order', 'rune_order_on'):          # kept by the Runes tab
+            for k in ('rune_order', 'rune_order_on', 'seen_version'):   # kept by the Runes tab / what's new
                 if k in self.cfg:
                     cfg[k] = self.cfg[k]
             if hasattr(self, 'lang'):

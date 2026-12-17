@@ -1,0 +1,97 @@
+"""Overlay groups (size / opacity), 'stand between lanes' off, the catacomb map and the what's-new window text."""
+import os
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+os.environ.setdefault('KORRIDOR_LANG', 'ru')
+import overlay as O  # noqa: E402
+import sim as SIM  # noqa: E402
+import builder as B  # noqa: E402
+
+
+class Groups(unittest.TestCase):
+    def test_tag_and_group(self):
+        sh = [('text', 1, 2, 'a', '#fff', 10), ('rect', 0, 0, 5, 5, '#fff', 2, '@boss')]
+        O.tag(sh, 'advice')
+        self.assertEqual(O.group_of(sh[0]), 'advice')
+        self.assertEqual(O.group_of(sh[1]), 'boss')            # an earlier tag is kept
+        self.assertIsNone(O.group_of(('poly', [0, 0, 1, 1], '', '#fff', 1, 'gray50')))
+
+    def test_styled_scales_text_and_lines_only(self):
+        self.assertEqual(O.styled(('text', 10, 20, 'a', '#fff', 10, '@x'), 1.5)[1:3], [10, 20])
+        self.assertEqual(O.styled(('text', 10, 20, 'a', '#fff', 10, '@x'), 1.5)[5], 15)
+        self.assertEqual(O.styled(('rect', 0, 0, 5, 5, '#fff', 2), 2.0)[6], 4)
+        self.assertEqual(O.styled(('line', 0, 0, 5, 5, '#fff', 1), 0.5)[6], 1)     # never thinner than 1 px
+
+
+P = dict(baseBulletSize=0.48, baseSideCannonSpread=66.0, baseSideCannonMultiplier=0.5, minCannonSpread=-3.0)
+
+
+class LanesOnly(unittest.TestCase):
+    def test_only_lane_centres(self):
+        st = dict(damage=10, rate=5.0, shots=1, armor=0, hp=1000, regen=0.0, speed=4.0, S={})
+        en = [dict(ptr=1, name='MarkImp', pos=(0.0, 0.0, 12.0), hp=50, maxhp=50, vz=-4.0, boss=False, value=3.0)]
+        best, res = SIM.choose_spot(en, [], st, P, 1000, 0.0, 2.85, lanes_only=True)
+        for r in res:
+            self.assertIn(round(r['x'], 2), [round(x, 2) for x in SIM.LANE_X])
+            if r.get('back'):
+                self.assertIn(round(r['back'][1], 2), [round(x, 2) for x in SIM.LANE_X])
+        best2, res2 = SIM.choose_spot(en, [], st, P, 1000, 0.0, 2.85)
+        self.assertTrue(any(abs(r['x']) < 0.01 for r in res2))     # with the setting on, x = 0 is a spot
+
+
+class Map(unittest.TestCase):
+    def setUp(self):
+        cat = B.Catalog.__new__(B.Catalog)
+        cat.catacombs = dict(rooms={'A': 'room', 'S': 'shop', 'E1': 'exit', 'E2': 'exit'},
+                             doors=[dict({'from': 'A', 'to': 'S', 'key': 0}), dict({'from': 'S', 'to': 'E1', 'key': 0}),
+                                    dict({'from': 'A', 'to': 'E2', 'key': 7})],
+                             starts=['A'])
+        self.cat = cat
+
+    def test_layout_exits_last(self):
+        lay = B.map_layout(self.cat)
+        self.assertEqual(lay['A'][0], 0)
+        self.assertEqual(lay['S'][0], 1)
+        self.assertEqual(lay['E1'][0], lay['E2'][0])
+        self.assertGreater(lay['E1'][0], lay['S'][0])
+
+    def test_routes_open_first(self):
+        B.ROOM_CITY['S'] = 'testcity'
+        orig = B.shop_outlook
+        B.shop_outlook = lambda cat, ids, ctx, city: dict(expected=4.0)
+        try:
+            v = B.route_values(self.cat, [], {}, 'A', keys=())
+        finally:
+            B.shop_outlook = orig
+            del B.ROOM_CITY['S']
+        self.assertEqual(v[0]['path'], ['A', 'S', 'E1'])
+        self.assertTrue(v[0]['open'])
+        self.assertEqual(v[0]['score'], 4.0)
+        self.assertEqual(v[1]['need'], [7])
+
+
+class WhatsNew(unittest.TestCase):
+    def test_sections_and_language(self):
+        import build_helper as BH
+        text = ('# Changes\n\n## 1.0.9\n- New thing\n- Новая штука\n\n## 1.0.8\n- Fix\n- Исправление\n\n'
+                '## 1.0.7\n- Old\n- Старое\n\n## 1.0.0\n- Только русский\n')
+        with tempfile.NamedTemporaryFile('w', suffix='.md', delete=False, encoding='utf-8') as f:
+            f.write(text)
+        try:
+            ru = BH.whats_new('1.0.7', '1.0.9', 'ru', f.name)
+            en = BH.whats_new('1.0.7', '1.0.9', 'en', f.name)
+            old = BH.whats_new('0.9', '1.0.0', 'en', f.name)
+        finally:
+            os.unlink(f.name)
+        self.assertEqual([v for v, _ in ru], ['1.0.9', '1.0.8'])
+        self.assertEqual(ru[0][1], ['Новая штука'])
+        self.assertEqual(en[1][1], ['Fix'])
+        self.assertEqual(old[0][1], ['Только русский'])          # one language only: shown as is
+
+
+if __name__ == '__main__':
+    unittest.main()

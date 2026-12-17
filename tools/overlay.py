@@ -4,6 +4,8 @@ Usage from other modules:
     ov = Overlay(root); ov.follow_game(); ov.draw(shapes)
 shapes: list of ('rect', x0, y0, x1, y1, color, width) | ('line', x0, y0, x1, y1, color, width)
         | ('text', x, y, str, color, size) | ('circle', x, y, r, color, width)
+A shape may end with a group tag '@name' (see tag()): every group is drawn in its own layer window, so each
+can have its own size (text and line width) and opacity: ov.styles = {name: (scale, opacity)}.
 """
 import ctypes
 import ctypes.wintypes as wt
@@ -31,7 +33,38 @@ def game_is_foreground(title='KORRIDOR'):
     return user32.GetForegroundWindow() == user32.FindWindowW(None, title)
 
 
-class Overlay:
+def group_of(s):
+    t = s[-1]
+    return t[1:] if isinstance(t, str) and t.startswith('@') else None
+
+
+def tag(shapes, group, start=0):
+    """Mark untagged shapes (from index `start` on) as belonging to `group`; returns the list."""
+    for i in range(start, len(shapes)):
+        if group_of(shapes[i]) is None:
+            shapes[i] = tuple(shapes[i]) + ('@' + group,)
+    return shapes
+
+
+def styled(s, scale):
+    """Text size and line width of a shape times `scale` (positions stay: they are anchored to the game)."""
+    if scale == 1.0:
+        return s
+    s = list(s)
+    k = s[0]
+    if k in ('text', 'textl'):
+        s[5] = max(6, int(round(s[5] * scale)))
+    elif k in ('rect', 'line'):
+        s[6] = max(1, int(round(s[6] * scale)))
+    elif k == 'circle':
+        s[5] = max(1, int(round(s[5] * scale)))
+    elif k == 'poly':
+        s[4] = max(0, int(round(s[4] * scale)))
+    return s
+
+
+class Layer:
+    """One transparent click-through window over the game."""
     def __init__(self, master):
         self.win = tk.Toplevel(master)
         self.win.overrideredirect(True)
@@ -45,24 +78,19 @@ class Overlay:
         ex = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
         user32.SetWindowLongW(hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW
                               | WS_EX_NOACTIVATE)
-        self.rect = None
-        self.visible = True
+        self.alpha = 1.0
+        self.empty = True
 
-    def follow_game(self):
-        r = game_rect()
-        if r and r[2] > 0 and r != self.rect:
-            self.rect = r
-            self.win.geometry('%dx%d+%d+%d' % (r[2], r[3], r[0], r[1]))
-        return self.rect
-
-    def show(self, on):
-        if on != self.visible:
-            self.visible = on
-            (self.win.deiconify if on else self.win.withdraw)()
+    def set_alpha(self, a):
+        a = max(0.1, min(1.0, a))
+        if abs(a - self.alpha) > 1e-3:
+            self.alpha = a
+            self.win.attributes('-alpha', a)
 
     def draw(self, shapes):
         c = self.canvas
         c.delete('all')
+        self.empty = not shapes
         for s in shapes:
             kind = s[0]
             if kind == 'rect':
@@ -81,6 +109,64 @@ class Overlay:
                 # dark shadow so text reads on any background (pure black would be keyed out)
                 c.create_text(s[1] + 1, s[2] + 1, text=s[3], fill='#111111', font=('Segoe UI', s[5], 'bold'))
                 c.create_text(s[1], s[2], text=s[3], fill=s[4], font=('Segoe UI', s[5], 'bold'))
+
+
+class Overlay:
+    """All layers over the game window. The base layer draws untagged shapes; groups get their own layer."""
+    def __init__(self, master):
+        self.master = master
+        self.base = Layer(master)
+        self.win, self.canvas = self.base.win, self.base.canvas
+        self.layers = {}
+        self.styles = {}                 # group -> (scale, opacity)
+        self.rect = None
+        self.visible = True
+
+    def _all(self):
+        return [self.base] + list(self.layers.values())
+
+    def follow_game(self):
+        r = game_rect()
+        if r and r[2] > 0 and r != self.rect:
+            self.rect = r
+            for ly in self._all():
+                ly.win.geometry('%dx%d+%d+%d' % (r[2], r[3], r[0], r[1]))
+        return self.rect
+
+    def show(self, on):
+        if on != self.visible:
+            self.visible = on
+            for ly in self._all():
+                (ly.win.deiconify if on else ly.win.withdraw)()
+
+    def layer(self, group):
+        if group is None:
+            return self.base
+        ly = self.layers.get(group)
+        if ly is None:
+            ly = self.layers[group] = Layer(self.master)
+            if self.rect:
+                r = self.rect
+                ly.win.geometry('%dx%d+%d+%d' % (r[2], r[3], r[0], r[1]))
+            if not self.visible:
+                ly.win.withdraw()
+        return ly
+
+    def draw(self, shapes):
+        by = {}
+        for s in shapes:
+            g = group_of(s)
+            scale = self.styles.get(g, (1.0, 1.0))[0] if g else 1.0
+            by.setdefault(g, []).append(styled(s, scale))
+        for g in set(by) | {None} | set(self.layers):
+            items = by.get(g, [])
+            if g is not None and not items and g not in self.layers:
+                continue
+            ly = self.layer(g)
+            if items or not ly.empty:
+                ly.draw(items)
+            if g is not None:
+                ly.set_alpha(self.styles.get(g, (1.0, 1.0))[1])
 
 
 if __name__ == '__main__':

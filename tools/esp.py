@@ -35,8 +35,11 @@ TROLL_RADIUS = 3.0                  # TrollExplosion.range is 2.0-4.5 depending 
 LANE_EDGE, LANE_NUM, LANE_ME = '#8a8a94', '#b0b0b8', '#3fa7c4'
 GREEN, RED, YEL, WHITE, DIM, CYAN = '#7bd88f', '#ff5c5c', '#ffcc66', '#f0f0f0', '#a0a0a8', '#7fe3ff'
 # feature switches: name -> default (the helper window's Settings tab, saved in config/overlay.json)
-DEFAULT_OPTS = dict(detail=False, lanes=True, rays=True, advice=True, targets=True, hazards=True, boss=True,
+DEFAULT_OPTS = dict(detail=False, between=True, lanes=True, rays=True, advice=True, targets=True, hazards=True, boss=True,
                     gates=True, epiphany=True, runes=False, shop=True, route=True, secrets=True, record=False, journal=True, update=True)
+# overlay parts with their own size / opacity (the Settings tab; each is drawn in its own layer window)
+VISUAL_GROUPS = ('advice', 'targets', 'rays', 'lanes', 'hazards', 'gates', 'epiphany', 'boss',
+                 'shop', 'runes', 'route', 'secrets')
 HOTKEY_VK = 0x76                    # F7: show / hide the overlay in game
 CUP_RU = {0: _T('урон'), 1: _T('скорострельность'), 2: _T('реген'), 3: _T('броня'), 4: _T('священный')}
 SECRET_CLASSES = {'CatacombsSecretTrivia': (_T('тайна'), '#ff9cf0'), 'CatacombsUniqueObject': (_T('предмет'), '#ffd84a'),
@@ -220,68 +223,185 @@ class Scene:
 
 
 # ------------------------------------------------------------------------------------------------ planning
-def _scene_read_hazards(self, pz):
-    """Fire on the floor (DamageZone), telegraphed arrows (FX_ArcherArrow) and instant attacks (FX_InstantAttack)
-    from R.fx.activeFXs. Returns sim hazards in world coordinates."""
-    g, nat = self.g, self.nat
+# Simon's strike (BossSpawner.SimonStrikeCoroutine): the blow lands, 0.5 s later a cloud, 0.5 s after that the
+# floor under the blow burns (FireGround_SmallSimon: |dx| and |dz| < 1.3, 2.4 s, dps per stage).
+SIMON_FIRE_DELAY = 1.0
+SIMON_FIRE = dict(half=1.3, dur=2.4, dps=[750, 1500, 3000, 4500, 6000, 7500, 1300, 1500])
+
+
+def fx_name(g, f, cls, cache):
+    """Pool name of a live FX (FX.pool -> FXPool.data -> FXConfig.fxName), e.g. 'FireGround_SmallSimon'."""
+    pool = g.ptr(f, cls, 'pool')
+    if not pool:
+        return ''
+    if pool not in cache:
+        if 'FXPool' not in g.klasses:
+            g.learn(pool)
+        data = g.ptr(pool, 'FXPool', 'data')
+        if data and 'FXConfig' not in g.klasses:
+            g.learn(data)
+        cache[pool] = (g.mstr(g.ptr(data, 'FXConfig', 'fxName')) if data else None) or ''
+    return cache[pool]
+
+
+def fx_hazards(g, nat, fxs, pz, stage, cls_cache=None, name_cache=None, seen=None):
+    """Hazards for the simulation from live FX objects (logic from GameAssembly.dll):
+
+    DamageZone: hurts while the player's position is inside InRange (|dx| < actualSize and, unless
+      checkOnlyWidth, |dz| < actualSize); no damage while `telegraph` is set (it lasts telegraphDuration - t),
+      then every 0.25 s for `count` seconds (FX.count runs down to 0, then the zone is repooled);
+      dps = damagePerSecondPerStage[stage]; bile zones never hurt the player, oil zones only slow.
+    FX_InstantAttack: one hit at telegraphDuration - t inside |dx| < size / 2.
+    FX_ArcherArrow: one hit at strikeTime - t inside strikeRange.
+    FX positions are world positions and do not move (the player stands at a fixed z)."""
+    cls_cache = {} if cls_cache is None else cls_cache
+    name_cache = {} if name_cache is None else name_cache
     out = []
-    seen = self.fx_seen = []
-    try:
-        fx = g.q(g.static('R', 'fx')) if g.klass('R') else 0
-        if not fx:
-            return out
-        if 'FXManager' not in g.klasses:
-            g.learn(fx)
-        stage = self.stage
-        for f in g.list_ptrs(g.ptr(fx, 'FXManager', 'activeFXs')):
-            if not f or not g.q(f + 0x10):
+    for f in fxs:
+        if not f or not g.q(f + 0x10):
+            continue
+        cls = cls_cache.get(f) or g.learn(f) or ''
+        cls_cache[f] = cls
+        if cls not in ('DamageZone', 'FX_ArcherArrow', 'FX_InstantAttack'):
+            continue
+        pos = nat.position(f)
+        if not pos:
+            continue
+        name = fx_name(g, f, cls, name_cache)
+        if seen is not None and len(seen) < 24 and -3 < pos[2] - pz < 12:      # for the recording: what hit you?
+            seen.append([name or cls, round(pos[0], 2), round(pos[2] - pz, 2)])
+        if cls == 'DamageZone':
+            def flag(n, f=f, cls=cls):
+                o = g.off(cls, n)
+                return o is not None and g.u8(f + o) == 1
+            if flag('bile') or flag('oil'):
+                continue                                                    # never damage the player
+            hole = flag('blackhole')
+            half = g.num(f, cls, 'actualSize', 'f') or g.num(f, cls, 'size', 'f') or 0.75
+            half = half if 0.1 < half < 20 else 0.75
+            lane = flag('checkOnlyWidth')
+            dps = _num_list(g, g.ptr(f, cls, 'damagePerSecondPerStage'), stage) or 0
+            if hole and dps <= 0:
+                dps = 100                                                   # pulls you in: keep away a little
+            if dps <= 0:
                 continue
-            cls = self.fxcls.get(f) or g.learn(f) or ''
-            self.fxcls[f] = cls
-            if cls.startswith(('DamageZone', 'FX_')) and len(seen) < 24:     # for the recording: what hit you?
-                p_ = nat.position(f)
-                if p_ and -3 < p_[2] - pz < 12:
-                    seen.append([cls, round(p_[0], 2), round(p_[2] - pz, 2)])
-            if cls not in ('DamageZone', 'FX_ArcherArrow', 'FX_InstantAttack'):
-                continue
-            pos = nat.position(f)
-            if not pos:
-                continue
-            if cls == 'DamageZone':
-                # DamageZone.InRange: |dx| < actualSize and (unless checkOnlyWidth) |dz| < actualSize
-                half = g.num(f, cls, 'actualSize', 'f') or g.num(f, cls, 'size', 'f') or 0.75
-                half = half if 0.1 < half < 20 else 0.75
-                lane = g.bytes(f + g.fields(cls)['checkOnlyWidth'][0], 1) == b'\x01'
-                hole = g.bytes(f + g.fields(cls)['blackhole'][0], 1) == b'\x01'
-                dps = _num_list(g, g.ptr(f, cls, 'damagePerSecondPerStage'), stage) or (0 if hole else 100)
-                tele = (g.num(f, cls, 'telegraphDuration', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
-                out.append(dict(kind='zone', x0=pos[0] - half, x1=pos[0] + half,
-                                z0=pz - 2 if lane else pos[2] - half, z1=pz + 40 if lane else pos[2] + half,
-                                dps=dps if not hole else 100, start=max(0.0, tele),
-                                label=_T('чёрная дыра') if hole else (_T('огонь по линии') if lane else _T('огонь')),
-                                pos=pos, r=half))
-            elif cls == 'FX_ArcherArrow':
-                at = (g.num(f, cls, 'strikeTime', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
-                rng = g.num(f, cls, 'strikeRange', 'f') or 0.8
-                if at >= 0:
-                    out.append(dict(kind='strike', x0=pos[0] - rng, x1=pos[0] + rng, z0=pz - 1, z1=pz + 1, at=at,
-                                    damage=_num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
-                                    label=_T('стрела'), pos=pos, r=rng))
+            start = 0.0
+            if flag('telegraph'):
+                start = max(0.0, (g.num(f, cls, 'telegraphDuration', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0))
+            left = g.num(f, cls, 'count', 'f') or 0.0
+            left = left if 0 < left < 60 else 3.0
+            if name == 'FireGround_SmallSimon' or (not lane and name.startswith('FireGround')):
+                label = _T('огонь')
+            elif lane:
+                label = _T('огонь по линии')
+            elif hole:
+                label = _T('чёрная дыра')
+            elif flag('plague'):
+                label = _T('чума')
             else:
-                at = (g.num(f, cls, 'telegraphDuration', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
-                size = g.num(f, cls, 'size', 'f') or 1.0
-                length = g.num(f, cls, 'length', 'f') or 2.0
-                if at >= 0:
-                    out.append(dict(kind='strike', x0=pos[0] - size / 2, x1=pos[0] + size / 2, z0=pos[2] - length / 2,
-                                    z1=pos[2] + length / 2, at=at,
-                                    damage=_num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
-                                    label=_T('удар'), pos=pos, r=size / 2))
-    except Exception:
-        pass
+                label = _T('огонь')
+            out.append(dict(kind='zone', x0=pos[0] - half, x1=pos[0] + half,
+                            z0=pz - 2 if lane else pos[2] - half, z1=pz + 40 if lane else pos[2] + half,
+                            dps=dps, start=start, end=start + left, label=label, pos=pos, r=half, fx=name))
+        elif cls == 'FX_ArcherArrow':
+            at = (g.num(f, cls, 'strikeTime', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
+            rng = g.num(f, cls, 'strikeRange', 'f') or 0.8
+            if at >= 0:
+                out.append(dict(kind='strike', x0=pos[0] - rng, x1=pos[0] + rng, z0=pz - 1, z1=pz + 1, at=at,
+                                damage=_num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
+                                label=_T('стрела'), pos=pos, r=rng, fx=name))
+        else:
+            el = g.num(f, cls, 't', 'f') or 0
+            at = (g.num(f, cls, 'telegraphDuration', 'f') or 0) - el
+            size = g.num(f, cls, 'size', 'f') or 1.0
+            length = g.num(f, cls, 'length', 'f') or 2.0
+            if at >= 0:
+                out.append(dict(kind='strike', x0=pos[0] - size / 2, x1=pos[0] + size / 2, z0=pos[2] - length / 2,
+                                z1=pos[2] + length / 2, at=at,
+                                damage=_num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
+                                label=_T('удар'), pos=pos, r=size / 2, fx=name))
+            if name == 'InstantAttack_Simon' and 0 <= el < SIMON_FIRE_DELAY:
+                # the floor under Simon's blow catches fire a second after the blow starts
+                st0 = SIMON_FIRE_DELAY - el
+                h = SIMON_FIRE['half']
+                out.append(dict(kind='zone', x0=pos[0] - h, x1=pos[0] + h, z0=pos[2] - h, z1=pos[2] + h,
+                                dps=SIMON_FIRE['dps'][min(max(0, stage), len(SIMON_FIRE['dps']) - 1)],
+                                start=st0, end=st0 + SIMON_FIRE['dur'], label=_T('огонь'), pos=pos, r=h,
+                                fx='FireGround_SmallSimon?', predicted=True))
     return out
 
 
+def _scene_read_hazards(self, pz):
+    """Fire on the floor, telegraphed arrows and instant attacks: FXManager.activeFXs is a STATIC list
+    (FXManager.FXUpdate reads klass->static_fields + 8). R.fx is FXSettings, not the manager."""
+    g, nat = self.g, self.nat
+    seen = self.fx_seen = []
+    try:
+        if not g.klass('FXManager'):
+            return []
+        fxs = g.list_ptrs(g.q(g.static('FXManager', 'activeFXs')))
+        if not hasattr(self, 'fxname'):
+            self.fxname = {}
+        return fx_hazards(g, nat, fxs, pz, self.stage or 0, self.fxcls, self.fxname, seen)
+    except Exception:
+        return []
+
+
 Scene.read_hazards = _scene_read_hazards
+
+
+def _hz_mid(h):
+    return (h['x0'] + h['x1']) / 2
+
+
+def merge_hazards(live, model):
+    """Live hazards (read from the game) win over the boss model: a modelled strike / floor zone is dropped when
+    the game already shows the same one (same place, about the same time), so it is not counted twice."""
+    out = list(live)
+    for m in model:
+        if m['kind'] == 'strike' and m.get('ability'):
+            dup = any(h['kind'] == 'strike' and abs(_hz_mid(h) - _hz_mid(m)) < 1.0 and abs(h['at'] - m['at']) < 0.4
+                      for h in live)
+        elif m['kind'] == 'zone' and (m.get('ability') or m.get('predicted')):
+            dup = any(h['kind'] == 'zone' and abs(_hz_mid(h) - _hz_mid(m)) < 1.0
+                      and abs(h.get('start', 0) - m.get('start', 0)) < 0.6 for h in live)
+        else:
+            dup = False
+        if not dup:
+            out.append(m)
+    return out
+
+
+def zone_at(hazards, x, z, t0=0.0, t1=0.6):
+    """The most damaging floor zone that covers (x, z) at any moment between t0 and t1 seconds from now."""
+    best = None
+    for h in hazards:
+        if h['kind'] != 'zone' or h.get('dps', 0) <= 0:
+            continue
+        if not (h['x0'] <= x <= h['x1'] and h['z0'] <= z <= h['z1']):
+            continue
+        if h.get('start', 0) <= t1 and h.get('end', 1e9) >= t0:
+            if best is None or h['dps'] > best['dps']:
+                best = h
+    return best
+
+
+def safe_spot(hazards, px, pz, horizon=3.0, lanes_only=False):
+    """Nearest standing spot no floor zone covers within the next `horizon` seconds (None if there is none)."""
+    free = [x for x in (SIM.LANE_X if lanes_only else SIM.POSITIONS) if not zone_at(hazards, x, pz, 0.0, horizon)]
+    return min(free, key=lambda x: abs(x - px)) if free else None
+
+
+def fire_guard(best, hazards, px, pz, lanes_only=False):
+    """Hard rule over the simulation: never advise standing in fire or a spot that will burn soon.
+    Returns (target_x, zone burning under the player now or None)."""
+    now = zone_at(hazards, px, pz, 0.0, 0.5)
+    tx = best['x']
+    if zone_at(hazards, tx, pz, 0.0, 1.5):
+        alt = safe_spot(hazards, px, pz, lanes_only=lanes_only)
+        if alt is not None:
+            tx = alt
+    return tx, now
 
 
 def plan_lanes(fr, st, hp_now, boss_danger=None, gate_bonus=None, approach_default=6.0):
@@ -428,6 +548,7 @@ class Esp:
         self.ov = O.Overlay(root)
         self.lv = L.Live()
         self.scene = None
+        self.burning = None             # floor zone under the player (fire_guard), drives 'get out of the fire'
         self.enabled = True
         self.state = {}
         self.last_state_read = 0
@@ -452,6 +573,17 @@ class Esp:
 
     def opt(self, name):
         return self.opts.get(name, DEFAULT_OPTS.get(name, True))
+
+    def styles(self):
+        """{group: (size scale, opacity)} from the Settings tab (size_<group> / alpha_<group>, in percent)."""
+        out = {}
+        for g in VISUAL_GROUPS:
+            try:
+                out[g] = (max(0.5, min(2.5, float(self.opts.get('size_' + g, 100)) / 100)),
+                          max(0.1, min(1.0, float(self.opts.get('alpha_' + g, 100)) / 100)))
+            except (TypeError, ValueError):
+                out[g] = (1.0, 1.0)
+        return out
 
     @property
     def show_lanes(self):
@@ -523,6 +655,7 @@ class Esp:
         if st_.get('state') == 'pause' and st_.get('in_level'):
             self.ov.show(False)                    # the pause menu sits on top of the corridor: keep it clean
             return
+        self.ov.styles = self.styles()
         if not playing:
             shapes = self.catacombs_shapes(ids, ctx, r[2], r[3])
             self.ov.show(bool(shapes))
@@ -565,18 +698,30 @@ class Esp:
                 e['value'] = KILL_VALUE.get(e['name'], 0.15)   # ordinary enemies: key targets decide
         for e in fr['enemies']:
             e['urgent'] = SIM.URGENT.get(e['name'])
-        hazards = list(fr.get('hazards') or []) + self.boss_hazards(fr, bossinfo, danger, hp_now, st['hp'])
+        hazards = merge_hazards(fr.get('hazards') or [], self.boss_hazards(fr, bossinfo, danger, hp_now, st['hp']))
         spawns = self.predicted_spawns(fr, bossinfo, ctx['stage'])
         fr['spawns'] = spawns
         px, pz = fr['player'][0], fr['player'][2]
+        # the hero's real damage in this fight (fire, lightning, aura... are not in the model): see SIM.DamageMeter
+        if not hasattr(self, 'meter'):
+            self.meter = SIM.DamageMeter()
+        try:
+            self.dmg_meter = self.meter.update(now, fr['enemies'], st, self.cat.settings, px, pz)
+        except Exception:
+            self.dmg_meter = (1.0, 0.0)
+        st = SIM.with_meter(st, *self.dmg_meter)
         self.plan(fr['enemies'] + fr.get('spawns', []), hazards, st, hp_now, px, pz)
         best, res = self.sim_last
         best = SIM.stabilize(self.hold, best, res, time.time())
         here = min(res, key=lambda r_: abs(r_['x'] - px))
+        tx, self.burning = fire_guard(best, hazards, px, pz, lanes_only=not self.opt('between'))
+        if abs(tx - best['x']) > 1e-6:
+            best = dict(min(res, key=lambda r_: abs(r_['x'] - tx)), x=tx, back=None, route=None, chain=None)
+            self.hold.update(x=tx, back=None, since=time.time(), t_back=None)   # do not drift back into it
         lanes = [min(res, key=lambda r_: abs(r_['x'] - lx)) for lx in LANES]
         guides = self.guide_shapes(fr, r[2], r[3])
         if self.detail:
-            shapes = self.level_shapes2(fr, best, here, lanes, hazards, st, hp_now, r[2], r[3])
+            shapes = O.tag(self.level_shapes2(fr, best, here, lanes, hazards, st, hp_now, r[2], r[3]), 'advice')
         else:
             shapes = self.minimal_shapes(fr, best, here, hazards, st, hp_now, bossinfo, danger, r[2], r[3])
         shapes = guides + shapes                 # guides go underneath the advice
@@ -593,13 +738,16 @@ class Esp:
                                   lethal_here=int(here['lethal']),
                                   hazards=[[h_['label'], round(h_['x0'], 1), round(h_['x1'], 1)] for h_ in hazards][:12],
                                   why=SIM.explain(best, here),
-                                  fx=getattr(self.scene, 'fx_seen', None) or None))
+                                  fx=getattr(self.scene, 'fx_seen', None) or None,
+                                  ids=ids, meter=[round(v, 2) for v in getattr(self, 'dmg_meter', (1.0, 0.0))]))
 
     def plan(self, enemies, hazards, st, hp_now, px, pz):
         """Where to stand. The simulation takes 0.3-1 s with hundreds of enemies, so it runs in a separate
         process: the overlay keeps drawing every frame and uses the newest finished plan."""
         now = time.time()
-        job = (enemies, hazards, st, self.cat.settings, hp_now, px, pz)
+        if self.planner:                     # worker process: its answer arrives plan_ms later (at most 0.6 s)
+            enemies, hazards = SIM.ahead_of_time(enemies, hazards, min(0.6, getattr(self, 'plan_ms', 0) / 1000.0))
+        job = (enemies, hazards, st, self.cat.settings, hp_now, px, pz, 0.02, not self.opt('between'))
         fut = self.plan_future
         if fut is not None and fut.done():
             try:
@@ -658,6 +806,13 @@ class Esp:
             for s in ev['lanes']:
                 out.append(dict(kind='strike', x0=LANES[s] - 0.6, x1=LANES[s] + 0.6, z0=pz - 2, z1=pz + 2,
                                 at=max(0.05, ev['at']), damage=dmg, label=ev['name'], ability=ev['ability']))
+                if ev['ability'] == 'simonStrike':
+                    # the floor under the blow burns 0.3 s after it lands, for 2.4 s (SimonStrikeCoroutine)
+                    h = SIMON_FIRE['half']
+                    st0 = max(0.0, ev['at'] + SIMON_FIRE_DELAY - BS.IMPACT['simonStrike'])
+                    out.append(dict(kind='zone', x0=LANES[s] - h, x1=LANES[s] + h, z0=pz - h, z1=pz + h,
+                                    start=st0, end=st0 + SIMON_FIRE['dur'], label=_T('огонь'), predicted=True,
+                                    dps=SIMON_FIRE['dps'][min(max(0, stage), len(SIMON_FIRE['dps']) - 1)]))
         # Hugh's closing walls: everything outside their inner edges (and where the edges will be soon)
         for e in fr['enemies']:
             if e['name'] == 'Cluny Closing Wall' and abs(e['pos'][0]) > 0.5:
@@ -836,7 +991,13 @@ class Esp:
                 first = events[0]
                 if lane_of(best['x']) in first['lanes'] and first['at'] < travel + 0.2:
                     after_txt = _T(' после удара')
-            if here['lethal']:
+            burning = getattr(self, 'burning', None)
+            if burning and abs(best['x'] - px) > 0.05:
+                arrow = '◀◀' if best['x'] < px else '▶▶'
+                boss_cmd = (_T('%s УЙДИ ИЗ ОГНЯ %s') % (arrow, arrow), RED)
+            elif burning:
+                boss_cmd = (_T('ОГОНЬ ПОД ТОБОЙ — безопасного места нет'), RED)
+            elif here['lethal']:
                 arrow = '◀◀' if best['x'] < px else '▶▶'
                 boss_cmd = (_T('%s УЙДИ %s%s') % (arrow, _T('ВЛЕВО') if best['x'] < px else _T('ВПРАВО'), after_txt.upper()), RED)
             elif abs(best['x'] - px) > 0.35:
@@ -865,12 +1026,13 @@ class Esp:
                     if a_ and b_:
                         out.append(('line', a_[0], a_[1], b_[0], b_[1], RED, 4))
                         out.append(('text', b_[0], b_[1] - 14, _T('стена'), RED, 12))
+        O.tag(out, 'boss')
         if boss_cmd and self.opt('advice'):
-            out.append(('text', w / 2, h * 0.80, boss_cmd[0], boss_cmd[1], 24 if boss_cmd[1] == RED else 16))
+            out.append(('text', w / 2, h * 0.80, boss_cmd[0], boss_cmd[1], 24 if boss_cmd[1] == RED else 16, '@advice'))
         mult = getattr(self, 'mult', None)
         if mult and mult[2] > 0 and self.opt('epiphany'):
             out.append(('text', w / 2, 100, _T('ПРОЗРЕНИЕ: скорострельность ×%.1f ещё %.0f с') % (mult[3], mult[2]),
-                        '#ffd84a', 15))
+                        '#ffd84a', 15, '@epiphany'))
         # key targets only
         for e in (fr['enemies'] if self.opt('targets') else []):
             if not SIM.is_key(e) or e['boss']:
@@ -888,6 +1050,7 @@ class Esp:
                 tag, col = self.cat.name(e['item']) if e.get('item') else _T('жрец'), '#ffd84a'
             out.append(('rect', base[0] - ww, top[1] - 4, base[0] + ww, base[1] + 2, col, 2))
             out.append(('text', base[0], top[1] - 12, tag, col, 9))
+        O.tag(out, 'targets')
         # hazards: outline only (fire on the floor; telegraphed strikes with seconds)
         for hz in (hazards if self.opt('hazards') else []):
             if hz.get('ability') or hz.get('label') == _T('стена'):
@@ -895,9 +1058,15 @@ class Esp:
             a, b = P((hz['x0'], 0, max(hz['z0'], pz - 1))), P((hz['x1'], 0, min(hz['z1'], pz + 20)))
             if a and b:
                 col = '#ff7a00' if hz['kind'] == 'zone' else RED
-                out.append(('rect', min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]), col, 2))
+                out.append(('rect', min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]), col,
+                            4 if hz['kind'] == 'zone' and hz.get('start', 0) <= 0 else 2))
                 if hz['kind'] != 'zone':
-                    out.append(('text', (a[0] + b[0]) / 2, min(a[1], b[1]) - 8, '%.1f' % hz.get('at', 0), col, 11))
+                    tag = '%.1f' % hz.get('at', 0)
+                elif hz.get('start', 0) > 0.05:
+                    tag = _T('%s через %.1f') % (hz['label'], hz['start'])
+                else:
+                    tag = hz['label']
+                out.append(('text', (a[0] + b[0]) / 2, min(a[1], b[1]) - 8, tag, col, 11))
         # troll blast: only if key targets are inside
         for e in (fr['enemies'] if self.opt('hazards') else []):
             if e.get('troll'):
@@ -905,6 +1074,7 @@ class Esp:
                 if any(SIM.is_key(o) and (o['pos'][0] - x) ** 2 + (o['pos'][2] - z) ** 2 <= SIM.TROLL_RADIUS ** 2
                        for o in fr['enemies'] if o is not e):
                     out += self.circle(P, x, z, SIM.TROLL_RADIUS, YEL, 2)
+        O.tag(out, 'hazards')
         # where to stand: one green marker (two for a "first here, then there" plan)
         if not self.opt('advice'):
             return out
@@ -931,14 +1101,17 @@ class Esp:
                 out.append(('rect', min(c[0], d[0]), min(c[1], d[1]), max(c[0], d[0]), max(c[1], d[1]), GREEN, 1))
                 out.append(('text', (c[0] + d[0]) / 2, max(c[1], d[1]) + 14, _T('потом'), GREEN, 10))
         # real danger only
-        if here['lethal'] and abs(target_x - px) > 0.3 and not bossinfo:
+        if getattr(self, 'burning', None) and not bossinfo:
+            arrow = '▶▶' if target_x > px else '◀◀'
+            out.append(('text', w / 2, h * 0.38, _T('%s  УЙДИ ИЗ ОГНЯ  %s') % (arrow, arrow), RED, 26))
+        elif here['lethal'] and abs(target_x - px) > 0.3 and not bossinfo:
             arrow = '▶▶' if target_x > px else '◀◀'
             out.append(('text', w / 2, h * 0.38, _T('%s  УЙДИ  %s') % (arrow, arrow), RED, 26))
         elif not hot and not bossinfo:
             why = SIM.explain(best, here) if abs(best['x'] - px) > 0.3 else ''
             if why and why != _T('чуть выгоднее'):
                 out.append(('text', w / 2, h - 28, why[:60], WHITE, 11))
-        return out
+        return O.tag(out, 'advice')
 
     def level_shapes2(self, fr, best, here, lanes, hazards, st, hp_now, w, h):
         P = self.projector(fr, w, h)
@@ -1035,11 +1208,13 @@ class Esp:
             if ta and tb:
                 out.append(('rect', min(ta[0], tb[0]), min(ta[1], tb[1]), max(ta[0], tb[0]), max(ta[1], tb[1]), CYAN, 4))
                 out.append(('text', (ta[0] + tb[0]) / 2, min(ta[1], tb[1]) - 14,
-                            _T('1: сначала тут') if best.get('chain') else _T('телом: %d') % best.get('bodies', 0), CYAN, 13))
+                            _T('1: сначала тут') if best.get('chain') or best.get('route2')
+                            else _T('телом: %d') % best.get('bodies', 0), CYAN, 13))
             if ra and rb:
                 out.append(('rect', min(ra[0], rb[0]), min(ra[1], rb[1]), max(ra[0], rb[0]), max(ra[1], rb[1]), GREEN, 2))
                 out.append(('text', (ra[0] + rb[0]) / 2, max(ra[1], rb[1]) + 16,
-                            (_T('2: потом сюда через %.1f с') if best.get('chain') else _T('назад через %.1f с'))
+                            (_T('2: потом сюда через %.1f с') if best.get('chain') or best.get('route2')
+                             else _T('назад через %.1f с'))
                             % max(0.0, best['back'][0] - (time.time() - self.hold.get('since', time.time())))
                             if self.hold.get('back') else _T('2: потом сюда'), GREEN, 12))
         # best group to take with the body (one side, all of it)
@@ -1061,7 +1236,11 @@ class Esp:
             if move:
                 out.append(('text', (a[0] + b[0]) / 2, min(a[1], b[1]) - 14, _T('СТОП'), GREEN, 14))
         why = SIM.explain(best, here) if move else _T('стой тут')
-        if here['lethal']:
+        if getattr(self, 'burning', None):
+            arrow = '▶▶' if best['x'] > px else '◀◀'
+            why = _T('уйти из огня')
+            out.append(('text', w / 2, h * 0.36, _T('%s  УЙДИ ИЗ ОГНЯ  %s') % (arrow, arrow), RED, 22))
+        elif here['lethal']:
             arrow = '▶▶' if best['x'] > px else '◀◀'
             out.append(('text', w / 2, h * 0.36, _T('⚠ ЗДЕСЬ СМЕРТЬ (%s)') % ('; '.join(
                 '%s' % ev[0] for ev in here['events'][:3]) or _T('урон')), RED, 22))
@@ -1153,6 +1332,7 @@ class Esp:
                     out.append(('text', c[0], c[1], str(i + 1), CYAN if i == me else LANE_NUM, 14 if i == me else 11))
             # "you are here": a ring at the player's feet
             out += self.circle(P, px, pz, 0.45, CYAN, 3)
+            O.tag(out, 'lanes')
         if self.show_rays:
             src = P((px, 0.3, pz))
             if src:
@@ -1170,7 +1350,7 @@ class Esp:
                     ln = lane_of(x)
                     tag = _T('линия %d · %.0f м') % (ln + 1, z - pz) if ln != me else _T('ваша линия · %.0f м') % (z - pz)
                     out.append(('text', dst[0], dst[1] + 14, tag, col, 9))
-        return out
+        return O.tag(out, 'rays')
 
     def projector(self, fr, w, h):
         cpos, crot = fr['cam']
@@ -1304,7 +1484,7 @@ class Esp:
                 out.append(('text', p[0], p[1] + 20, r['stats'][:60], GREEN, 9))
             if good and r.get('follow'):
                 out.append(('text', p[0], p[1] + 36, _T('дальше лучше взять: %s') % r['follow'], GREEN, 9))
-        return out
+        return O.tag(out, 'gates')
 
     def boss_shapes(self, fr, info, danger, w, h):
         P = self.projector(fr, w, h)
@@ -1327,7 +1507,7 @@ class Esp:
         if not info['valid']:
             head += ' (?)'
         out.append(('text', w / 2, 70, head, YEL if info['eta'] > 1.5 else RED, 16))
-        return out
+        return O.tag(out, 'boss')
 
     # ---------------------------------------------------------------- catacombs
     def catacombs_shapes(self, ids, ctx, w, h):
@@ -1345,7 +1525,7 @@ class Esp:
                     r['delta'] or 0, (r.get('stats') or '')[:60]),
                     GREEN if i == 0 else WHITE, 14 if i == 0 else 12))
             out += self.rune_picker_labels(rows, w, h)
-            return out
+            return O.tag(out, 'runes')
         cm = self.lv.singleton('CatacombsManager')
         if not cm:
             self.secrets, self.secret_scene = [], None
@@ -1359,6 +1539,10 @@ class Esp:
             here_offers = [B.norm_id(g.mstr(g.ptr(c, 'ItemConfig', 'ItemId'))) for c in
                            g.list_ptrs(g.ptr(cur, 'CatacombsInteractionManager_Shop', 'currentOfferings')) if c
                            and (g.learn(c) or True)]
+        def mark(lst, n0, group):              # lines of a section belong to its group (own size / opacity)
+            for i in range(n0, len(lst)):
+                if len(lst[i]) == 3:
+                    lst[i] = lst[i] + (group,)
         if cls == 'CatacombsInteractionManager_Shop' and self.opt('shop'):
             offers = [B.norm_id(g.mstr(g.ptr(c, 'ItemConfig', 'ItemId'))) for c in
                       g.list_ptrs(g.ptr(cur, 'CatacombsInteractionManager_Shop', 'currentOfferings')) if c
@@ -1380,10 +1564,21 @@ class Esp:
                 for i, r in enumerate(gems[:3]):
                     lines.append(('%s%s ×%d  −%.1f  (%s)' % ('★ ' if i == 0 else '', r['name'], r['have'], r['loss'],
                                                            r['stats'][:50]), GREEN if i == 0 else DIM, 11))
+            O.tag(out, 'shop')
+            mark(lines, 0, 'shop')
         elif cls == 'CatacombsInteractionManager_BanWall' and self.opt('runes'):
             out += self.banwall_shapes(cur, ids, ctx, w, h, lines)
+            O.tag(out, 'runes')
+            mark(lines, 0, 'runes')
+        n0 = len(lines)
+        try:
+            self.map_state = self.read_map_state(ids, ctx, here_offers, cur)    # the helper's Map tab
+        except Exception:
+            pass
         if self.opt('route'):
             lines += self.route_lines(ids, ctx, here_offers, cur)
+        mark(lines, n0, 'route')
+        n0 = len(lines)
         # treasures of the whole run are generated once (CatacombsManager.GenerateTreasures) and stored in the save
         by_city = {}
         for name, (kind, taken) in (self.treasure_data().items() if self.opt('secrets') else []):
@@ -1396,13 +1591,15 @@ class Esp:
                 c = Counter(items)
                 lines.append(('  %s: %s' % (city, ', '.join('%s×%d' % (k, v) if v > 1 else k for k, v in c.items())),
                               DIM, 10))
+        mark(lines, n0, 'secrets')
         y = max(170, int(h * 0.27))                   # below the game's level / gold / dice HUD (scales with height)
         panel = []
-        for text, col, size in lines:
-            panel.append(('textl', 20, y, text, col, size))
-            y += size + 10
+        styles = self.styles()
+        for text, col, size, group in lines:
+            panel.append(('textl', 20, y, text, col, size, '@' + group))
+            y += int(size * styles.get(group, (1.0, 1.0))[0]) + 10       # bigger text pushes the next line down
         if self.opt('secrets'):
-            out += self.secret_shapes(w, h)
+            out += O.tag(self.secret_shapes(w, h), 'secrets')
         return panel + self.declutter(out, [self.text_box(t) for t in panel])
 
     def text_box(self, s):
@@ -1436,29 +1633,38 @@ class Esp:
             taken.append(b)
             if k:
                 y = s[2] + k * ht
-                out.append(('line', s[1], s[2], s[1], y + (ht / 2 if k < 0 else -ht / 2), s[4], 1))
+                ln = ('line', s[1], s[2], s[1], y + (ht / 2 if k < 0 else -ht / 2), s[4], 1)
+                g = O.group_of(s)
+                out.append(ln + ('@' + g,) if g else ln)
                 s = (s[0], s[1], y) + tuple(s[3:])
             out.append(s)
         return rest + out
 
-    def route_lines(self, ids, ctx, here_offers, cur):
-        """Catacomb route from the current room (map from the game files, keys from the save) and spend / save.
-        The room is the GameObject name of CatacombsManager.currentInteractionManager (e.g. CatacombScene_Rome)."""
+    def read_map_state(self, ids, ctx, here_offers, cur):
+        """Where the player is in the catacombs and what is open: room (CatacombsManager.currentInteractionManager),
+        keys from the save, all paths to an exit, the spend / save verdict. Kept for the helper's Map tab."""
         g = self.lv.g
         room = B.current_room(self.cat, HS.go_name(g, cur) if cur else None)
+        keys = set()
+        sf = g.q(g.static('Data', 'saveFile'))
+        if sf:
+            g.learn(sf)
+            for f in ('obtainedUniqueObjects', 'usedUniqueObjects'):
+                try:
+                    keys |= set(g.list_i32(g.ptr(sf, 'SaveFile', f)) or [])
+                except Exception:
+                    pass
+        plan = B.catacomb_plan(self.cat, ids, ctx, room, keys, here_offers) if room and sf else ([], None)
+        return dict(room=room, keys=sorted(keys), lines=plan[0], verdict=plan[1], t=time.time(),
+                    stage=ctx.get('stage') or 0, ids=list(ids), ctx=dict(ctx))
+
+    def route_lines(self, ids, ctx, here_offers, cur):
+        """Catacomb route from the current room (map from the game files, keys from the save) and spend / save."""
+        ms = getattr(self, 'map_state', None) or self.read_map_state(ids, ctx, here_offers, cur)
+        room = ms['room']
         if not room:
             return [(_T('Маршрут: комната не определена'), DIM, 11)]
-        sf = g.q(g.static('Data', 'saveFile'))
-        if not sf:
-            return []
-        g.learn(sf)
-        keys = set()
-        for f in ('obtainedUniqueObjects', 'usedUniqueObjects'):
-            try:
-                keys |= set(g.list_i32(g.ptr(sf, 'SaveFile', f)) or [])
-            except Exception:
-                pass
-        paths, verdict = B.catacomb_plan(self.cat, ids, ctx, room, keys, here_offers)
+        paths, verdict = ms['lines'], ms['verdict']
         if not paths:
             return []
         out = [(_T('Маршрут из %s:') % B.room_ru(self.cat, room), YEL, 12)]

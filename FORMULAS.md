@@ -76,3 +76,18 @@ Speed() = 4 * (ускорение) * (1 + T(moveSpeed)/100 ...)
   Philip the Fair ×7.5 / ×6; Hugh, Simon, Philip & Joan, Bernard ×7 / ×5; Sloth ×4 / ×3.
 - Враги в прозрении бегут быстрее: epiphanyChargeMultiplier = 1.6.
 - Во время боя с боссом: скорострельность × bossBonusFireRate (3.5), реген × bossBonusRegen (3).
+
+## Советник по линиям: что проверено по коду и по записям
+- **Добивание** (`OpponentHealth.ExtraDamageEffect`): если `ExecuteThreshold() > 0` и ОЗ врага ≤
+  `ExecuteThreshold() × макс. ОЗ`, враг умирает сразу. `ExecuteThreshold() = сумма бонуса execute / 100`
+  (Lead Nail даёт 20). На боссов не распространяется.
+- **Очередь** (`Player.Burst` / `BurstDelay`): `Burst() = round(burst)`, пули очереди летят в ту же линию с паузой
+  `baseBurstDelay (0.066) / ReloadSpeed()`. Веера нет.
+- **Перебой**: враг гибнет только от целых пуль, остаток последней пропадает (пуля в 59 по бесу с 22 ОЗ теряет 37).
+  В модели ОЗ «под пули» = целое число пуль до порога добивания, а касание стоит реальные ОЗ − броня.
+- **Рой** (`OpponentMovement_Swarm` → `RandomDash` / `OpponentsManager.NearestSwarmDashSlot` → `LateralDash` 0.5 с):
+  бес по таймеру `Random.Range` прыгает на свободный СОСЕДНИЙ слот, а не к герою. По записям Imp_Swarm меняет линию
+  в 77% подходов (с 8.5 до 2.2 м), Imp_Rat в 10%, Imp_Scarce в 7%, Flea в 5%.
+- Остальные источники урона героя (огонь, чума, молния, аура, святые атаки, эхо, мыши…) не моделируются
+  по отдельности: `sim.DamageMeter` меряет в бою, сколько ОЗ враги реально теряют, против расчёта стволов.
+- Проверка модели по записям: `python -I tools/dev/backtest.py 3` (средняя ошибка, промахи, ложные тревоги).
