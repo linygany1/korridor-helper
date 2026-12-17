@@ -1,5 +1,13 @@
 # Изменения
 
+## 1.0.9
+- The window's panels can be resized: drag the bar between the choice panel and the tabs, and on the Map tab between the map and the text below it (the text now scrolls). Sizes are remembered.
+- New "Enemies" tab: set how much the "where to stand" advice wants each enemy, in % (0 - never go for it, up to 500).
+- "Lane advisor" mode in Settings: balanced, safest, gold first, HP (healing) first, priests first, more kills.
+- Панели окна теперь растягиваются: перетащите полосу между панелью выбора и вкладками, а во вкладке «Карта» — между картой и текстом под ней (текст прокручивается). Размеры запоминаются.
+- Новая вкладка «Противники»: приоритет каждого врага для совета «где стоять» в % (0 — не гнаться вовсе, до 500).
+- «Советник линий» в «Настройках»: сбалансированный, самый безопасный, приоритет золота, приоритет ОЗ (лечение), приоритет жрецов, больше убийств.
+
 ## 1.0.8
 - Fire on the floor: the helper did not see floor fire, arrows or telegraphed strikes at all (it read the game's effect list from the wrong place). Now it does, predicts Simon's fire before it appears, never advises standing in fire, and shows "GET OUT OF THE FIRE" with a frame on the nearest safe spot.
 - Where to stand: the model now knows execute (Lead Nail), wasted damage of the last bullet, measures your real damage in the fight (fire, lightning, aura...), allows for swarm imps hopping to the next lane, can advise a two-step plan ("stand here, then move to the thin frame") and corrects for its own planning delay.

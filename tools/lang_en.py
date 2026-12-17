@@ -449,6 +449,37 @@ EN = {
         'of the items it will show gives (per 1000 gold). A path is worth the sum of its shops; of the open paths the '
         'best is the one with the largest sum, the shorter one on a tie. The difficulty of the level behind the exit '
         'and treasures are not counted.\n',
+    # ---- enemies tab, advisor modes
+    'наёмник': 'mercenary', 'имп': 'imp', 'кентавр': 'centaur', 'горгулья': 'gargoyle', 'блоха': 'flea',
+    'ленивец': 'sloth', 'гробовщик': 'undertaker', 'горшок': 'pot', 'тачка': 'wheelbarrow',
+    'золото, лечение и камни жрецов': 'gold, healing and priest gems',
+    'Опасные': 'Dangerous',
+    'бьют сильно или с разгона': 'hit hard or charge',
+    'Обычные': 'Ordinary',
+    'ценность помощника 0.15 + золото': "the helper's value 0.15 + gold",
+    'Боссы и их свита': 'Bosses and their retinue',
+    'обычно на них нет смысла менять приоритет': 'there is usually no point changing these',
+    'Сбалансированный': 'Balanced',
+    'как раньше: ключевые цели, золото и ОЗ в обычной пропорции': 'as before: key targets, gold and HP in the usual balance',
+    'Самый безопасный': 'Safest',
+    'ОЗ дороже втрое, за целями рискует вдвое меньше': 'HP costs three times more, half the risk for targets',
+    'Приоритет золота': 'Gold first',
+    'золото втрое важнее, золотые импы ×2.5': 'gold three times as important, golden imps ×2.5',
+    'Приоритет ОЗ (лечение)': 'HP first (healing)',
+    'импы метки (лечат) ×2.5, ОЗ в 1.5 раза дороже': 'mark imps (they heal) ×2.5, HP costs 1.5 times more',
+    'Приоритет жрецов': 'Priests first',
+    'жрецы (камни) ×2.5': 'priests (gems) ×2.5',
+    'Больше убийств': 'More kills',
+    'обычные враги ×4: встать туда, где больше убьёте': 'ordinary enemies ×4: stand where you kill the most',
+    'Противники': 'Enemies',
+    'Приоритет врага для совета «где стоять», в % от оценки помощника: 0 — не гнаться за ним вовсе, 100 — как '
+    'считает помощник, 300 — втрое важнее. Действует вместе с режимом советника во вкладке «Настройки». Опасность '
+    'врага (урон при касании) помощник считает всегда, её этим не отключить.':
+        'How much the "where to stand" advice wants each enemy, in % of the helper\'s own value: 0 - do not go for it '
+        'at all, 100 - as the helper rates it, 300 - three times as wanted. Works together with the advisor mode in '
+        'Settings. The danger of an enemy (damage on contact) is always counted, this does not switch it off.',
+    'Сбросить всё на 100%': 'Reset all to 100%',
+    'Советник линий:': 'Lane advisor:',
     'Что нового в %s': "What's new in %s",
     'Версия %s\n': 'Version %s\n',
     'Понятно': 'Got it',

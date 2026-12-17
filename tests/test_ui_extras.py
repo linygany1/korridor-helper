@@ -43,6 +43,29 @@ class LanesOnly(unittest.TestCase):
         self.assertTrue(any(abs(r['x']) < 0.01 for r in res2))     # with the setting on, x = 0 is a spot
 
 
+class Modes(unittest.TestCase):
+    def test_kinds(self):
+        self.assertEqual(SIM.kind_of('GoldenImp'), 'golden')
+        self.assertEqual(SIM.kind_of('Priest_Monk'), 'priest')
+        self.assertEqual(SIM.kind_of('Troll'), 'other')
+        for m in SIM.LANE_MODES.values():
+            self.assertEqual(set(m), {'hp', 'gold', 'golden', 'mark', 'priest', 'other'})
+
+    def test_safe_mode_costs_more_hp(self):
+        r = dict(hp_min=500, net=100)
+        st = dict(hp=1000)
+        self.assertAlmostEqual(SIM.hp_cost(r, dict(st, hp_scale=3.0), 1000), 3 * SIM.hp_cost(r, st, 1000))
+
+    def test_safe_mode_skips_a_costly_target(self):
+        # a golden imp worth taking with the body when balanced is left alone in the safest mode
+        st = dict(damage=1, rate=0.1, shots=1, armor=0, hp=1000, regen=0.0, speed=4.0, S={})
+        en = [dict(ptr=1, name='GoldenImp', pos=(1.75, 0.0, 6.0), hp=300, maxhp=300, vz=-4.0, boss=False, value=3.0)]
+        b1, _ = SIM.choose_spot(en, [], dict(st, hp_scale=1.0), P, 1000, 0.0, 2.85)
+        en2 = [dict(en[0], value=3.0 * SIM.LANE_MODES['safe']['golden'])]
+        b2, _ = SIM.choose_spot(en2, [], dict(st, hp_scale=SIM.LANE_MODES['safe']['hp']), P, 1000, 0.0, 2.85)
+        self.assertGreaterEqual(b1['score'] - b2['score'], 0.0)
+
+
 class Map(unittest.TestCase):
     def setUp(self):
         cat = B.Catalog.__new__(B.Catalog)

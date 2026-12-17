@@ -35,7 +35,7 @@ TROLL_RADIUS = 3.0                  # TrollExplosion.range is 2.0-4.5 depending 
 LANE_EDGE, LANE_NUM, LANE_ME = '#8a8a94', '#b0b0b8', '#3fa7c4'
 GREEN, RED, YEL, WHITE, DIM, CYAN = '#7bd88f', '#ff5c5c', '#ffcc66', '#f0f0f0', '#a0a0a8', '#7fe3ff'
 # feature switches: name -> default (the helper window's Settings tab, saved in config/overlay.json)
-DEFAULT_OPTS = dict(detail=False, between=True, lanes=True, rays=True, advice=True, targets=True, hazards=True, boss=True,
+DEFAULT_OPTS = dict(lane_mode='balanced', enemy_w={}, detail=False, between=True, lanes=True, rays=True, advice=True, targets=True, hazards=True, boss=True,
                     gates=True, epiphany=True, runes=False, shop=True, route=True, secrets=True, record=False, journal=True, update=True)
 # overlay parts with their own size / opacity (the Settings tab; each is drawn in its own layer window)
 VISUAL_GROUPS = ('advice', 'targets', 'rays', 'lanes', 'hazards', 'gates', 'epiphany', 'boss',
@@ -689,6 +689,8 @@ class Esp:
                 pass
         gate, gate_rows, _ = self.gate_advice(fr, ids, ctx, st_.get('segment') or 0)
         # value of each enemy: gold (OpponentConfig.moneyGiven), marks, gems of priests
+        mode = SIM.LANE_MODES.get(self.opt('lane_mode'), SIM.LANE_MODES['balanced'])
+        weights = self.opts.get('enemy_w') or {}
         for e in fr['enemies']:
             if e['name'] in SPECIAL:
                 e['value'] = SPECIAL[e['name']][2]
@@ -696,6 +698,8 @@ class Esp:
                 e['value'] = self.priest_value(ids, ctx, e['item'])
             else:
                 e['value'] = KILL_VALUE.get(e['name'], 0.15)   # ordinary enemies: key targets decide
+            # the player's own priorities: the advisor mode and the Enemies tab (percent per enemy)
+            e['value'] *= mode.get(SIM.kind_of(e['name']), 1.0) * weights.get(e['name'], 100) / 100.0
         for e in fr['enemies']:
             e['urgent'] = SIM.URGENT.get(e['name'])
         hazards = merge_hazards(fr.get('hazards') or [], self.boss_hazards(fr, bossinfo, danger, hp_now, st['hp']))
@@ -747,7 +751,9 @@ class Esp:
         now = time.time()
         if self.planner:                     # worker process: its answer arrives plan_ms later (at most 0.6 s)
             enemies, hazards = SIM.ahead_of_time(enemies, hazards, min(0.6, getattr(self, 'plan_ms', 0) / 1000.0))
-        job = (enemies, hazards, st, self.cat.settings, hp_now, px, pz, 0.02, not self.opt('between'))
+        mode = SIM.LANE_MODES.get(self.opt('lane_mode'), SIM.LANE_MODES['balanced'])
+        st = dict(st, hp_scale=mode['hp'])
+        job = (enemies, hazards, st, self.cat.settings, hp_now, px, pz, mode['gold'], not self.opt('between'))
         fut = self.plan_future
         if fut is not None and fut.done():
             try:

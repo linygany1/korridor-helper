@@ -581,6 +581,27 @@ except Exception:  # pragma: no cover
 simulate = simulate_auto
 
 
+# advisor modes (the Settings tab): how much HP spent costs (hp), gold counts (gold), and value multipliers per kind
+# of target (golden imps, mark imps, priests, everything else)
+LANE_MODES = {
+    'balanced': dict(hp=1.0, gold=0.02, golden=1.0, mark=1.0, priest=1.0, other=1.0),
+    'safe':     dict(hp=3.0, gold=0.01, golden=0.5, mark=0.5, priest=0.5, other=0.5),
+    'gold':     dict(hp=1.0, gold=0.06, golden=2.5, mark=1.0, priest=1.0, other=1.0),
+    'heal':     dict(hp=1.5, gold=0.02, golden=1.0, mark=2.5, priest=1.0, other=1.0),
+    'priests':  dict(hp=1.0, gold=0.02, golden=1.0, mark=1.0, priest=2.5, other=1.0),
+    'kills':    dict(hp=1.0, gold=0.02, golden=1.0, mark=1.0, priest=1.0, other=4.0),
+}
+
+
+def kind_of(name):
+    """Target kind for LANE_MODES: golden / mark / priest / other."""
+    if name == 'GoldenImp':
+        return 'golden'
+    if name == 'MarkImp':
+        return 'mark'
+    return 'priest' if name.startswith('Priest') else 'other'
+
+
 def hp_cost(r, st, hp_now):
     """Score penalty for the HP a plan spends. HP comes back with regen, so spending it is cheap while you stay
     healthy and gets steep as the lowest point of the plan nears death:
@@ -588,7 +609,7 @@ def hp_cost(r, st, hp_now):
     hp_max = max(st.get('hp', hp_now), hp_now, 1)
     low = max(0.0, r['hp_min']) / hp_max
     w = HP_W_SAFE + (HP_W_DANGER - HP_W_SAFE) * max(0.0, 0.6 - low) / 0.6
-    return w * r['net'] / max(hp_now, 1)
+    return st.get('hp_scale', 1.0) * w * r['net'] / max(hp_now, 1)      # hp_scale: the advisor mode (LANE_MODES)
 
 
 def ahead_of_time(enemies, hazards, lag):
@@ -623,7 +644,7 @@ def two_step_routes(res, enemies, hazards, st, P, hp_now, px, pz, gold_weight):
         return r.get('snaps', {}).get(tm, (r['loss'], r['value'], r['gold']))
 
     def lin(loss, value, gold):
-        return value + gold_weight * gold - HP_W_SAFE * loss / max(hp_now, 1)
+        return value + gold_weight * gold - st.get('hp_scale', 1.0) * HP_W_SAFE * loss / max(hp_now, 1)
     ok = [r for r in res if not r['lethal']]
     floor = max((lin(r['loss'], r['value'], r['gold']) - MOVE_COST * abs(r['x'] - px) for r in ok), default=-1e9)
     est = []

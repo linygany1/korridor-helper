@@ -90,6 +90,39 @@ except Exception:  # pragma: no cover
     E_DEFAULTS = {'detail': False, 'record': False}
 
 
+def enemy_label(n):
+    """The game's internal enemy name with its family in the interface language."""
+    for pre, fam in ENEMY_FAMILY:
+        if n == pre or n.startswith(pre + '_'):
+            return '%s  (%s)' % (n, fam)
+    return n
+
+
+ENEMY_FAMILY = [('GoldenImp', _T('золотой имп')), ('MarkImp', _T('имп метки')), ('Imp_Mercenary', _T('наёмник')),
+                ('Imp', _T('имп')), ('Priest', _T('жрец')), ('Grunt', _T('громила')), ('Troll', _T('тролль')),
+                ('Centaur', _T('кентавр')), ('Gargoyle', _T('горгулья')), ('Flea', _T('блоха')),
+                ('Sloth', _T('ленивец')), ('Abomination', _T('мерзость')), ('Undertaker', _T('гробовщик')),
+                ('Pot', _T('горшок')), ('Wheelbarrow', _T('тачка'))]
+_BOSSISH = ('Bernard', 'Hugh', 'Philip', 'Simon', 'Gatekeeper', 'Cluny', 'RollingJoan', 'Imp_Joan', 'Imp_Amaury')
+ENEMY_GROUPS = [
+    (_T('Ключевые цели'), _T('золото, лечение и камни жрецов'),
+     lambda n: n in ('GoldenImp', 'MarkImp') or n.startswith('Priest')),
+    (_T('Опасные'), _T('бьют сильно или с разгона'),
+     lambda n: n in ('Centaur', 'Grunt_FireCharge', 'Grunt_Lance', 'Gargoyle') or n.startswith('Troll')),
+    (_T('Обычные'), _T('ценность помощника 0.15 + золото'),
+     lambda n: ' ' not in n and not any(b in n for b in _BOSSISH)),
+    (_T('Боссы и их свита'), _T('обычно на них нет смысла менять приоритет'), lambda n: True),
+]
+
+LANE_MODE_TEXT = {        # sim.LANE_MODES: (name, what it does)
+    'balanced': (_T('Сбалансированный'), _T('как раньше: ключевые цели, золото и ОЗ в обычной пропорции')),
+    'safe': (_T('Самый безопасный'), _T('ОЗ дороже втрое, за целями рискует вдвое меньше')),
+    'gold': (_T('Приоритет золота'), _T('золото втрое важнее, золотые импы ×2.5')),
+    'heal': (_T('Приоритет ОЗ (лечение)'), _T('импы метки (лечат) ×2.5, ОЗ в 1.5 раза дороже')),
+    'priests': (_T('Приоритет жрецов'), _T('жрецы (камни) ×2.5')),
+    'kills': (_T('Больше убийств'), _T('обычные враги ×4: встать туда, где больше убьёте')),
+}
+
 VISUAL = ('advice', 'targets', 'rays', 'lanes', 'hazards', 'gates', 'epiphany', 'boss', 'shop', 'runes', 'route',
           'secrets')                 # overlay parts with their own size / opacity (esp.VISUAL_GROUPS)
 
@@ -197,7 +230,7 @@ class App:
         st.configure('Treeview', background='#1e1e24', fieldbackground='#1e1e24', foreground=FG, rowheight=22)
         st.configure('Treeview.Heading', background='#2a2a32', foreground=FG)
         st.map('Treeview', background=[('selected', '#3a3a48')])
-        st.configure('TNotebook.Tab', background='#2a2a32', foreground=FG, padding=(10, 4))
+        st.configure('TNotebook.Tab', background='#2a2a32', foreground=FG, padding=(6, 4))
         st.map('TNotebook.Tab', background=[('selected', '#3a3a48')])
         st.map('TCombobox', fieldbackground=[('readonly', '#2a2a32')], foreground=[('readonly', FG)],
                selectbackground=[('readonly', '#2a2a32')], selectforeground=[('readonly', FG)])
@@ -219,6 +252,7 @@ class App:
         self.esp_on = tk.BooleanVar(value=self.cfg.get('overlay', True))
         self.opt_vars = {}
         self.num_vars = {}
+        self.enemy_w = {k: int(v) for k, v in (self.cfg.get('enemy_w') or {}).items() if int(v) != 100}
         if not demo and L is not None:
             try:
                 import esp as E
@@ -246,8 +280,11 @@ class App:
         self.summary.pack(fill='x', padx=8, pady=2)
 
         # --- live choice panel (gates / rune choice)
-        self.choice = tk.Frame(root, bg='#202028', highlightthickness=1, highlightbackground='#3a3a48')
-        self.choice.pack(fill='x', padx=8, pady=4)
+        # the choice panel and the tabs share the window: drag the bar between them to resize
+        self.panes = tk.PanedWindow(root, orient='vertical', bg='#3a3a48', sashwidth=6, sashrelief='flat', bd=0,
+                                    showhandle=False, opaqueresize=True)
+        self.panes.pack(fill='both', expand=True)
+        self.choice = tk.Frame(self.panes, bg='#202028', highlightthickness=1, highlightbackground='#3a3a48')
         self.choice_title = tk.Label(self.choice, text=_T('Выбор: ждём ворота или руны'), bg='#202028', fg=DIM,
                                      anchor='w', font=('Segoe UI', 10, 'bold'))
         self.choice_title.pack(fill='x', padx=6, pady=(4, 0))
@@ -255,8 +292,12 @@ class App:
         self.choice_rows.pack(fill='x', padx=6, pady=(0, 6))
         self.choice_sig = None
 
-        nb = ttk.Notebook(root)
-        nb.pack(fill='both', expand=True, padx=6, pady=6)
+        nb = ttk.Notebook(self.panes)
+        pane_cfg = self.cfg.get('panes') or {}
+        self.panes.add(self.choice, minsize=40, height=int(pane_cfg.get('choice', 220)), stretch='never',
+                       padx=8, pady=4)
+        self.panes.add(nb, minsize=150, stretch='always', padx=6, pady=4)
+        self.panes.bind('<ButtonRelease-1>', lambda e: self.remember_panes())
         # --- shop tab
         shop = tk.Frame(nb, bg=BG)
         nb.add(shop, text=_T('Магазин'))
@@ -333,6 +374,7 @@ class App:
         self.j_text.tag_configure('h', font=('Segoe UI', 10, 'bold'))
         self.j_runs, self.j_render_t, self.j_view = {}, 0.0, 'analysis'
         self.build_map_tab(nb)
+        self.build_enemies_tab(nb)
         self.build_settings_tab(nb)
         self.build_runes_tab(nb)
         self.nb = nb
@@ -525,6 +567,8 @@ class App:
                         tk.Label(row, text=tip, bg=BG, fg=DIM).pack(side='right')
                 if hint:
                     tk.Label(canvas_, text='      ' + hint, bg=BG, fg=DIM, anchor='w').pack(fill='x')
+                if key == 'between':
+                    self.build_mode_row(canvas_)
         bar = tk.Frame(canvas_, bg=BG)
         bar.pack(fill='x', pady=(12, 0))
         tk.Button(bar, text=_T('Всё включить'), bg='#2a2a32', fg=FG, relief='flat', activebackground='#3a3a48',
@@ -536,8 +580,91 @@ class App:
                  bg=BG, fg=DIM, anchor='w', justify='left').pack(fill='x', pady=(12, 0))
         self.toggle_esp(save=False)
 
+    # ---------------------------------------------------------------- enemies: the player's own priorities
+    def build_enemies_tab(self, nb):
+        """Priority of every enemy for the 'where to stand' advisor, in percent of the helper's own value
+        (0 = not a target at all, 300 = three times as wanted). Saved as enemy_w in config/overlay.json."""
+        tab = tk.Frame(nb, bg=BG)
+        nb.add(tab, text=_T('Противники'))
+        tk.Label(tab, text=_T('Приоритет врага для совета «где стоять», в % от оценки помощника: 0 — не гнаться '
+                              'за ним вовсе, 100 — как считает помощник, 300 — втрое важнее. Действует вместе с '
+                              'режимом советника во вкладке «Настройки». Опасность врага (урон при касании) '
+                              'помощник считает всегда, её этим не отключить.'),
+                 bg=BG, fg=DIM, anchor='w', justify='left', wraplength=520).pack(fill='x', padx=8, pady=(6, 2))
+        tab.bind('<Configure>', lambda e: tab.winfo_children()[0].config(wraplength=max(200, e.width - 20)))
+        bar = tk.Frame(tab, bg=BG)
+        bar.pack(fill='x', padx=8)
+        tk.Button(bar, text=_T('Сбросить всё на 100%'), bg='#2a2a32', fg=FG, relief='flat',
+                  activebackground='#3a3a48', command=self.reset_enemy_w).pack(side='left')
+        sf = ScrollFrame(tab, BG)
+        sf.pack(fill='both', expand=True, padx=6, pady=4)
+        self.enemy_vars, self.enemy_labs = {}, {}
+        names = sorted(n for n in self.enemy_names() if n)
+        for title, hint, test in ENEMY_GROUPS:
+            group = [n for n in names if test(n)]
+            names = [n for n in names if n not in group]
+            if not group:
+                continue
+            tk.Label(sf.body, text=title, bg=BG, fg=ACC, anchor='w', font=('Segoe UI', 10, 'bold')).pack(fill='x', pady=(8, 0))
+            tk.Label(sf.body, text='  ' + hint, bg=BG, fg=DIM, anchor='w').pack(fill='x')
+            for n in group:
+                row = tk.Frame(sf.body, bg=BG)
+                row.pack(fill='x')
+                v = self.enemy_vars[n] = tk.IntVar(value=self.enemy_w.get(n, 100))
+                lab = tk.Label(row, text=enemy_label(n), bg=BG, fg=FG if v.get() == 100 else GOOD, anchor='w')
+                lab.pack(side='left', padx=(8, 0))
+                self.enemy_labs[n] = lab
+                sp = tk.Spinbox(row, from_=0, to=500, increment=25, width=5, textvariable=v, bg='#2a2a32', fg=FG,
+                                buttonbackground='#2a2a32', insertbackground=FG, relief='flat', justify='right',
+                                command=lambda n=n, lab=lab: self.set_enemy_w(n, lab))
+                sp.pack(side='right', padx=(0, 6))
+                sp.bind('<Return>', lambda e, n=n, lab=lab: self.set_enemy_w(n, lab))
+                sp.bind('<FocusOut>', lambda e, n=n, lab=lab: self.set_enemy_w(n, lab))
+                tk.Label(row, text='%', bg=BG, fg=DIM).pack(side='right')
+
+    def enemy_names(self):
+        try:
+            import json as _j
+            return list(_j.load(open(os.path.join(B.ROOT, 'data', 'opponent_extra.json'), encoding='utf-8')))
+        except Exception:
+            return list((getattr(self.cat, 'raw', {}) or {}).get('enemies') or [])
+
+    def set_enemy_w(self, name, lab):
+        try:
+            v = max(0, min(500, int(self.enemy_vars[name].get())))
+        except (tk.TclError, ValueError):
+            return
+        if v == 100:
+            self.enemy_w.pop(name, None)
+        else:
+            self.enemy_w[name] = v
+        lab.config(fg=FG if v == 100 else GOOD)
+        self.toggle_esp()
+
+    def reset_enemy_w(self):
+        self.enemy_w.clear()
+        for v in self.enemy_vars.values():
+            v.set(100)
+        for lab in self.enemy_labs.values():
+            lab.config(fg=FG)
+        self.toggle_esp()
+
     # ---------------------------------------------------------------- catacomb map
     MAP_COL = {'shop': '#ffcc66', 'banwall': '#c070ff', 'room': '#8a8a94', 'exit': '#ff6b6b'}
+
+    def remember_panes(self):
+        """Keep the sizes the player dragged the panels to (config/overlay.json, 'panes')."""
+        try:
+            p = dict(self.cfg.get('panes') or {})
+            p['choice'] = max(40, self.panes.sash_coord(0)[1] - 8)
+            if hasattr(self, 'map_panes'):
+                p['map'] = max(80, self.map_panes.sash_coord(0)[1])
+            self.cfg['panes'] = p
+            cfg = load_overlay_cfg()
+            cfg['panes'] = p
+            save_overlay_cfg(cfg)
+        except Exception:
+            pass
 
     def build_map_tab(self, nb):
         """The whole catacomb map from the game files: rooms, doors, keys, where you are, the open paths
@@ -545,11 +672,23 @@ class App:
         tab = tk.Frame(nb, bg=BG)
         nb.add(tab, text=_T('Карта'))
         self.map_tab = tab
-        self.map_canvas = tk.Canvas(tab, bg='#1e1e24', highlightthickness=0, height=330)
-        self.map_canvas.pack(fill='x', padx=4, pady=(4, 0))
+        # map above, paths and explanations below: drag the bar between them
+        mp = self.map_panes = tk.PanedWindow(tab, orient='vertical', bg='#3a3a48', sashwidth=6, sashrelief='flat', bd=0,
+                                             opaqueresize=True)
+        mp.pack(fill='both', expand=True)
+        self.map_canvas = tk.Canvas(mp, bg='#1e1e24', highlightthickness=0)
         self.map_canvas.bind('<Configure>', lambda e: self.render_map(force=True))
-        self.map_text = tk.Text(tab, bg='#1e1e24', fg=FG, wrap='word', relief='flat', font=('Segoe UI', 10), height=10)
-        self.map_text.pack(fill='both', expand=True, padx=4, pady=4)
+        tf = tk.Frame(mp, bg=BG)
+        sb = tk.Scrollbar(tf)
+        sb.pack(side='right', fill='y')
+        self.map_text = tk.Text(tf, bg='#1e1e24', fg=FG, wrap='word', relief='flat', font=('Segoe UI', 10), height=6,
+                                yscrollcommand=sb.set)
+        self.map_text.pack(side='left', fill='both', expand=True)
+        sb.config(command=self.map_text.yview)
+        mp.add(self.map_canvas, minsize=120, height=int((self.cfg.get('panes') or {}).get('map', 330)),
+               stretch='always', padx=4, pady=4)
+        mp.add(tf, minsize=60, stretch='always', padx=4, pady=2)
+        mp.bind('<ButtonRelease-1>', lambda e: self.remember_panes())
         for tag_, col in (('good', GOOD), ('bad', BAD), ('tip', ACC), ('info', FG), ('dim', DIM)):
             self.map_text.tag_configure(tag_, foreground=col)
         self.map_text.tag_configure('h', font=('Segoe UI', 10, 'bold'))
@@ -749,12 +888,37 @@ class App:
         updater.restart()
         self.root.destroy()
 
+    def build_mode_row(self, parent):
+        """What the 'where to stand' advisor goes for (sim.LANE_MODES)."""
+        row = tk.Frame(parent, bg=BG)
+        row.pack(fill='x', pady=(2, 0))
+        tk.Label(row, text=_T('Советник линий:'), bg=BG, fg=FG).pack(side='left', padx=(4, 6))
+        names = [(k, LANE_MODE_TEXT[k][0]) for k in LANE_MODE_TEXT]
+        self.mode_key = self.cfg.get('lane_mode', 'balanced')
+        if self.mode_key not in LANE_MODE_TEXT:
+            self.mode_key = 'balanced'
+        self.mode_var = tk.StringVar(value=LANE_MODE_TEXT[self.mode_key][0])
+        cb = ttk.Combobox(row, textvariable=self.mode_var, values=[n for _, n in names], state='readonly', width=24)
+        cb.pack(side='left')
+        hint = tk.Label(parent, text='      ' + LANE_MODE_TEXT[self.mode_key][1], bg=BG, fg=DIM, anchor='w',
+                        justify='left')
+        hint.pack(fill='x')
+
+        def picked(_e=None):
+            self.mode_key = next(k for k, n in names if n == self.mode_var.get())
+            hint.config(text='      ' + LANE_MODE_TEXT[self.mode_key][1])
+            self.toggle_esp()
+        cb.bind('<<ComboboxSelected>>', picked)
+
     def set_all(self, value):
         for k, v in self.opt_vars.items():
             v.set(E_DEFAULTS.get(k, True) if value is None else (value if k != 'detail' else v.get()))
         if value is None:                          # 'defaults' also resets sizes and opacity
             for v in self.num_vars.values():
                 v.set(100)
+            if hasattr(self, 'mode_var'):
+                self.mode_key = 'balanced'
+                self.mode_var.set(LANE_MODE_TEXT['balanced'][0])
         self.toggle_esp()
 
     def options(self):
@@ -765,6 +929,8 @@ class App:
                 out[k] = max(lo, min(hi, int(v.get())))
             except (tk.TclError, ValueError):
                 out[k] = 100                           # half-typed number
+        out['lane_mode'] = getattr(self, 'mode_key', None) or self.cfg.get('lane_mode', 'balanced')
+        out['enemy_w'] = dict(self.enemy_w)
         return out
 
     def toggle_esp(self, save=True):
@@ -775,7 +941,7 @@ class App:
             self.esp.opts.update(opts)
         if save:
             cfg = dict(opts, overlay=self.esp_on.get())
-            for k in ('rune_order', 'rune_order_on', 'seen_version'):   # kept by the Runes tab / what's new
+            for k in ('rune_order', 'rune_order_on', 'seen_version', 'panes'):   # Runes tab / what's new / layout
                 if k in self.cfg:
                     cfg[k] = self.cfg[k]
             if hasattr(self, 'lang'):
