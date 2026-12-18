@@ -1,6 +1,8 @@
 # Изменения
 
 ## Unreleased
+- Shop: "give this gem" marks under the gem counters are back when you have a holy gem (the HUD then shows five gems and every counter moves one place left; the marks stayed at the old places or were missing).
+- Магазин: пометки «отдать» под счётчиками камней снова на месте, когда есть священный камень (тогда в углу пять камней и все сдвигаются на одно место влево; пометки оставались на старых местах или пропадали).
 - "Hit the boss" (Settings → Bosses, on by default): on bosses the advice also values the damage your bullets deal to the boss and says "you hit the boss" when that is why it moves you. Never at the cost of a big hit.
 - Huge HP (hundreds of thousands): hits are now counted against at most 15 000 HP, so a 5 000 strike still moves the advice. Before, it barely mattered and the advice could stay under Bernard's cross.
 - «Бить босса» (Настройки → Боссы, включено по умолчанию): на боссах совет ценит и урон пуль по самому боссу и пишет «бьёшь босса», когда переводит из-за этого. Не ценой большого урона.

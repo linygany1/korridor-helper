@@ -155,3 +155,24 @@ class Strikes(unittest.TestCase):
         self.assertGreaterEqual(z1, 8.85)
         z0, _ = E.strike_z(8.85, 4.0)           # shorter than the gap: misses
         self.assertGreater(z0, 2.85)
+
+
+class GemLabels(unittest.TestCase):
+    def labels(self, ids, gems):
+        import esp as E
+        e = E.Esp.__new__(E.Esp)
+        return e.hud_gem_labels(gems, 1920, 1017, ids)
+
+    def test_holy_gem_shifts_the_counters(self):
+        ids = ['gem_holy'] * 7 + ['gem_armor'] * 3 + ['gem_regen'] * 8 + ['gem_reload'] * 7 + ['gem_damage'] * 12
+        gems = [dict(id='gem_holy', loss=0.0), dict(id='gem_regen', loss=0.1), dict(id='gem_armor', loss=1.4)]
+        out = self.labels(ids, gems)
+        xs = {s[3]: round(s[1]) for s in out}
+        self.assertIn('★ отдать', xs)
+        self.assertEqual(xs['★ отдать'], round(1920 - 52 - 4 * 65.3))      # holy: leftmost of five
+        self.assertEqual(xs['-1.4'], round(1920 - 52 - 3 * 65.3))          # armor next to it
+
+    def test_four_gems_keep_old_places(self):
+        ids = ['gem_armor', 'gem_regen', 'gem_reload', 'gem_damage']
+        out = self.labels(ids, [dict(id='gem_damage', loss=0.0)])
+        self.assertEqual(round(out[0][1]), 1920 - 52)

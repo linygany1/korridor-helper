@@ -1682,7 +1682,7 @@ class Esp:
                                                          _T('м') if r['currency'] == 'marks' else _T('з'), r['delta']), col, 12))
             need = g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount') or 1
             gems = B.gem_to_give(self.cat, ids, ctx, amount=max(1, need))
-            out += self.hud_gem_labels(gems, w, h)
+            out += self.hud_gem_labels(gems, w, h, ids)
             out += self.shop_object_shapes(cur, ids, ctx, w, h, lines)
             if gems:
                 lines.append((_T('Отдать камень (меньше всего потерь):'), YEL, 13))
@@ -1844,19 +1844,21 @@ class Esp:
                                   GREEN if i == 0 else WHITE, 14 if i == 0 else 11, w, h, cam=cam, dy=0.8)
         return out
 
-    def hud_gem_labels(self, gems, w, h):
-        """Which gem to give, written under the gem counters in the top-right HUD
-        (order on screen: armor, regen, fire rate, damage; positions scale with the window)."""
-        order = ['gem_armor', 'gem_regen', 'gem_reload', 'gem_damage']
-        offs = [248, 186, 118, 52]
+    def hud_gem_labels(self, gems, w, h, ids=None):
+        """Which gem to give, written under the gem counters in the top-right HUD. The HUD shows only the gems
+        you have, right-aligned in the order holy, armor, regen, fire rate, damage (~65 px apart at 1920 wide):
+        with a holy gem there are five and every counter moves one place left."""
+        order = ['gem_holy', 'gem_armor', 'gem_regen', 'gem_reload', 'gem_damage']
+        have = Counter(ids or [])
+        shown = [g_ for g_ in order if have.get(g_, 0) > 0] if ids is not None else order[1:]
         sx, sy = w / 1920.0, h / 1017.0
         best = gems[0]['id'] if gems else None
         loss = {r['id']: r['loss'] for r in gems}
         out = []
-        for gid, off in zip(order, offs):
+        for k, gid in enumerate(reversed(shown)):
             if gid not in loss:
                 continue
-            x, y = w - off * sx, 178 * sy
+            x, y = w - (52 + 65.3 * k) * sx, 178 * sy
             good = gid == best
             out.append(('text', x, y, (_T('★ отдать') if good else '-%.1f' % loss[gid]), GREEN if good else DIM,
                         11 if good else 9))
