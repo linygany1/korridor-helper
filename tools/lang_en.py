@@ -449,6 +449,21 @@ EN = {
         'of the items it will show gives (per 1000 gold). A path is worth the sum of its shops; of the open paths the '
         'best is the one with the largest sum, the shorter one on a tie. The difficulty of the level behind the exit '
         'and treasures are not counted.\n',
+    # ---- update channels, experimental advisor
+    '⬇ Вернуться на стабильную версию %s. Нажмите, чтобы установить.': '⬇ Back to the stable version %s. Click to install.',
+    '⬇ Доступна тестовая версия %s. Нажмите, чтобы обновить.': '⬇ Test version %s is available. Click to update.',
+    'стабильные': 'stable', 'тестовые': 'test',
+    'Проверяю обновления…': 'Checking for updates…',
+    'экспериментальный': 'experimental', 'стабильный': 'stable',
+    'Обновления:': 'Updates:',
+    'Тестовая версия': 'Test version',
+    'Советник «где стоять»:': '"Where to stand" advisor:',
+    'Показывать и второй совет (серая рамка)': 'Also show the other advice (grey frame)',
+    'тестовые — пробные версии с новым советником, назад можно в любой момент':
+        'test - trial versions with the new advisor, you can go back at any time',
+    'в запись пишутся оба совета, чтобы сравнить их по забегам': 'both advices are recorded, to compare them over runs',
+    'Обновлений нет: у вас последняя версия.': 'No updates: you have the latest version.',
+    'стаб.': 'stable', 'тест': 'test',
     # ---- enemies tab, advisor modes
     'наёмник': 'mercenary', 'имп': 'imp', 'кентавр': 'centaur', 'горгулья': 'gargoyle', 'блоха': 'flea',
     'ленивец': 'sloth', 'гробовщик': 'undertaker', 'горшок': 'pot', 'тачка': 'wheelbarrow',

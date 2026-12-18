@@ -944,3 +944,29 @@ def stabilize(hold, best, res, now):
                     t_back=now + best['back'][0] if best.get('back') else None)
         return best
     return cur
+
+
+# ---------------------------------------------------------------- experimental advisor (test builds)
+def apply_pending(enemies):
+    """Damage already dealt but not applied yet (from the game code): a bullet that hits is queued on the enemy
+    (OpponentBehavior.bulletDamageQueue, BulletDamageData.damage) and lands only after the enemy walks on by its
+    'distance' - up to ~10 m. When the enemy touches the hero, OpponentBehavior.HandlePlayerCollision first applies
+    the whole queue and the hero takes only what is left. So the HP that matters is hp - pending.
+    Enemies without e['pend'] are left as they are."""
+    out = []
+    for e in enemies:
+        p = e.get('pend') or 0.0
+        out.append(dict(e, hp=max(0.5, e['hp'] - p)) if p > 0 else e)
+    return out
+
+
+def choose_dual(enemies, hazards, st, P, hp_now, px, pz, gold_weight=0.02, lanes_only=False, advisor='stable',
+                both=False):
+    """The plan of the chosen advisor, and the other one's when both are wanted (shown grey, recorded).
+    'test' = the experimental advisor; 'stable' = the released one. Returns (main, other or None)."""
+    def run(kind):
+        en = apply_pending(enemies) if kind == 'test' else enemies
+        return choose_spot(en, hazards, st, P, hp_now, px, pz, gold_weight, lanes_only)
+    main = run(advisor)
+    other = run('stable' if advisor == 'test' else 'test') if both else None
+    return main, other

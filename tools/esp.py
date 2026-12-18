@@ -35,7 +35,7 @@ TROLL_RADIUS = 3.0                  # TrollExplosion.range is 2.0-4.5 depending 
 LANE_EDGE, LANE_NUM, LANE_ME = '#8a8a94', '#b0b0b8', '#3fa7c4'
 GREEN, RED, YEL, WHITE, DIM, CYAN = '#7bd88f', '#ff5c5c', '#ffcc66', '#f0f0f0', '#a0a0a8', '#7fe3ff'
 # feature switches: name -> default (the helper window's Settings tab, saved in config/overlay.json)
-DEFAULT_OPTS = dict(lane_mode='balanced', enemy_w={}, detail=False, between=True, lanes=True, rays=True, advice=True, targets=True, hazards=True, boss=True,
+DEFAULT_OPTS = dict(advisor='stable', advisor_both=False, lane_mode='balanced', enemy_w={}, detail=False, between=True, lanes=True, rays=True, advice=True, targets=True, hazards=True, boss=True,
                     gates=True, epiphany=True, runes=False, shop=True, route=True, secrets=True, record=False, journal=True, update=True)
 # overlay parts with their own size / opacity (the Settings tab; each is drawn in its own layer window)
 VISUAL_GROUPS = ('advice', 'targets', 'rays', 'lanes', 'hazards', 'gates', 'epiphany', 'boss',
@@ -81,6 +81,27 @@ def lane_of(x):
 # ------------------------------------------------------------------------------------------------ reading
 class Scene:
     """Reads one frame of the level from memory."""
+
+    want_pending = False             # set each frame: the experimental advisor or a recording needs it
+
+    def pending_damage(self, p):
+        """Sum of queued bullet damage on an enemy (OpponentBehavior.bulletDamageQueue): see SIM.apply_pending."""
+        g = self.g
+        try:
+            q = g.ptr(p, 'OpponentBehavior', 'bulletDamageQueue')
+            if not q:
+                return 0.0
+            tot = 0.0
+            for x in g.list_ptrs(q)[:64]:
+                if x:
+                    if 'BulletDamageData' not in g.klasses:
+                        g.learn(x)
+                    d = g.num(x, 'BulletDamageData', 'damage', 'f') or 0.0
+                    if 0 < d < 1e7:
+                        tot += d
+            return tot
+        except Exception:
+            return 0.0
 
     def __init__(self, live, boss_names):
         self.lv = live
@@ -192,7 +213,8 @@ class Scene:
                 if 'OpponentBehavior_Priest' not in g.klasses and cls == 'OpponentBehavior_Priest':
                     g.learn(p)
                 item = B.norm_id(g.mstr(g.ptr(p, 'OpponentBehavior_Priest', 'itemID'))) or 'gem_damage'
-            enemies.append(dict(ptr=p, name=name, pos=pos, hp=hp, maxhp=hv['maxHp'] or hp,
+            pend = self.pending_damage(p) if self.want_pending else 0.0
+            enemies.append(dict(ptr=p, name=name, pos=pos, hp=hp, maxhp=hv['maxHp'] or hp, pend=pend,
                                 slot=v['slotID'], vz=vz, boss=name in self.boss_names,
                                 cls=cls, money=money if 0 <= money < 1e4 else 0.0,
                                 size=size if 0 < size < 6 else 1, item=item, troll=name.startswith('Troll'),
@@ -558,7 +580,7 @@ class Esp:
         self.boss_names = {n for n, hp in self.cat.enemies.items() if hp and hp[0] >= 10000} | {'Bernard Cross'}
         self.gate_cache = {}
         self.priest_cache = {}
-        self.sim_t, self.sim_last = 0.0, None
+        self.sim_t, self.sim_last, self.sim_alt = 0.0, None, None
         self.planner, self.plan_future, self.plan_sent, self.plan_ms = None, None, 0.0, 0.0
         self.detail = False            # minimal overlay by default; the helper window toggles details
         self.hold = {}                 # advice hysteresis state
@@ -662,6 +684,7 @@ class Esp:
             if shapes:
                 self.ov.draw(shapes)
             return
+        self.scene.want_pending = self.opt('advisor') == 'test' or bool(self.opt('advisor_both')) or self.rec.active
         fr = self.scene.read()
         if not fr:
             self.ov.show(False)
@@ -716,6 +739,7 @@ class Esp:
         st = SIM.with_meter(st, *self.dmg_meter)
         self.plan(fr['enemies'] + fr.get('spawns', []), hazards, st, hp_now, px, pz)
         best, res = self.sim_last
+        alt = getattr(self, 'sim_alt', None)
         best = SIM.stabilize(self.hold, best, res, time.time())
         here = min(res, key=lambda r_: abs(r_['x'] - px))
         tx, self.burning = fire_guard(best, hazards, px, pz, lanes_only=not self.opt('between'))
@@ -743,7 +767,10 @@ class Esp:
                                   hazards=[[h_['label'], round(h_['x0'], 1), round(h_['x1'], 1)] for h_ in hazards][:12],
                                   why=SIM.explain(best, here),
                                   fx=getattr(self.scene, 'fx_seen', None) or None,
-                                  ids=ids, meter=[round(v, 2) for v in getattr(self, 'dmg_meter', (1.0, 0.0))]))
+                                  ids=ids, meter=[round(v, 2) for v in getattr(self, 'dmg_meter', (1.0, 0.0))],
+                                  advisor=self.opt('advisor') or 'stable',
+                                  alt_x=round(alt[0]['x'], 2) if alt else None,
+                                  pend=[round(e.get('pend') or 0) for e in fr['enemies']]))
 
     def plan(self, enemies, hazards, st, hp_now, px, pz):
         """Where to stand. The simulation takes 0.3-1 s with hundreds of enemies, so it runs in a separate
@@ -753,11 +780,13 @@ class Esp:
             enemies, hazards = SIM.ahead_of_time(enemies, hazards, min(0.6, getattr(self, 'plan_ms', 0) / 1000.0))
         mode = SIM.LANE_MODES.get(self.opt('lane_mode'), SIM.LANE_MODES['balanced'])
         st = dict(st, hp_scale=mode['hp'])
-        job = (enemies, hazards, st, self.cat.settings, hp_now, px, pz, mode['gold'], not self.opt('between'))
+        both = bool(self.opt('advisor_both')) or self.rec.active
+        job = (enemies, hazards, st, self.cat.settings, hp_now, px, pz, mode['gold'], not self.opt('between'),
+               self.opt('advisor') or 'stable', both)
         fut = self.plan_future
         if fut is not None and fut.done():
             try:
-                self.sim_last = fut.result()
+                self.sim_last, self.sim_alt = fut.result()
                 self.plan_ms = (now - self.plan_sent) * 1000
             except Exception:
                 # worker died: try a fresh one, and after repeated failures plan inline for good
@@ -765,7 +794,7 @@ class Esp:
                 self.planner = None if self.plan_fail < 3 else False
             fut = self.plan_future = None
         if self.sim_last is None or self.planner is False:
-            self.sim_last = SIM.choose_spot(*job)         # first frame, or no worker process available
+            self.sim_last, self.sim_alt = SIM.choose_dual(*job)   # first frame, or no worker process available
             self.sim_t = now
             return
         if fut is None and now - self.sim_t >= 0.1:
@@ -774,7 +803,7 @@ class Esp:
                     import concurrent.futures as CF
                     import multiprocessing as MP
                     self.planner = CF.ProcessPoolExecutor(max_workers=1, mp_context=MP.get_context('spawn'))
-                self.plan_future = self.planner.submit(SIM.choose_spot, *job)
+                self.plan_future = self.planner.submit(SIM.choose_dual, *job)
                 self.plan_sent = self.sim_t = now
             except Exception:
                 self.planner = False
@@ -1100,6 +1129,13 @@ class Esp:
             out.append(('rect', min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]), GREEN, 4))
             if label:
                 out.append(('text', (a[0] + b[0]) / 2, min(a[1], b[1]) - 16, label, GREEN, 16))
+        alt = getattr(self, 'sim_alt', None)
+        if alt and self.opt('advisor_both') and abs(alt[0]['x'] - target_x) > 0.3:
+            c, d = P((alt[0]['x'] - 0.4, 0, pz - 0.15)), P((alt[0]['x'] + 0.4, 0, pz + 0.55))
+            if c and d:                    # the other advisor's spot (test builds: compare the two)
+                out.append(('rect', min(c[0], d[0]), min(c[1], d[1]), max(c[0], d[0]), max(c[1], d[1]), '#9a9aa4', 2))
+                out.append(('text', (c[0] + d[0]) / 2, max(c[1], d[1]) + 12,
+                            _T('стаб.') if self.opt('advisor') == 'test' else _T('тест'), '#9a9aa4', 9))
         if not hot and best.get('back'):
             nx = best['back'][1]
             c, d = P((nx - 0.45, 0, pz - 0.2)), P((nx + 0.45, 0, pz + 0.6))

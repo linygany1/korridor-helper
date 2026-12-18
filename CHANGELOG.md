@@ -1,5 +1,17 @@
 # Изменения
 
+## 1.1.0b1
+- Test version. The experimental "where to stand" advisor sees the damage of bullets that already hit an enemy but have not landed yet (the game applies them a moment later, and all at once when the enemy touches you). The released advisor counted that enemy as still at full HP, so it overrated contact damage about twice and was too afraid of priests, trolls and grunts.
+- Settings, "Test version": choose the advisor (experimental / stable) and show the other one's spot as a grey frame. Recordings keep both.
+- Тестовая версия. Экспериментальный советник «где стоять» видит урон пуль, которые уже попали во врага, но ещё не сработали (игра применяет их чуть позже, а при касании героя — все сразу). Обычный советник считал такого врага целым, поэтому вдвое переоценивал урон от касания и слишком боялся жрецов, троллей и громил.
+- «Настройки» → «Тестовая версия»: выбор советника (экспериментальный / стабильный) и серая рамка второго совета. В запись пишутся оба.
+
+## 1.0.10
+- Settings: "Updates: stable / test". Test versions are trial builds (GitHub pre-releases) with the new advisor; switching back to stable installs the latest stable version.
+- Recordings now include the damage still on its way to each enemy (for checking the advisor).
+- «Настройки»: «Обновления: стабильные / тестовые». Тестовые — пробные версии с новым советником (пред-релизы на GitHub); при возврате на стабильные ставится последняя стабильная версия.
+- В записи теперь есть урон, который ещё «в пути» к каждому врагу (для проверки советника).
+
 ## 1.0.9
 - The window's panels can be resized: drag the bar between the choice panel and the tabs, and on the Map tab between the map and the text below it (the text now scrolls). Sizes are remembered.
 - New "Enemies" tab: set how much the "where to stand" advice wants each enemy, in % (0 - never go for it, up to 500).

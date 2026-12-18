@@ -32,7 +32,17 @@ def current_version():
 
 
 def vtuple(v):
-    return tuple(int(x) for x in re.findall(r'\d+', v or '')[:4]) or (0,)
+    """'1.0.9' -> (1, 0, 9, 1, 0); a test build '1.1.0b2' -> (1, 1, 0, 0, 2): older than '1.1.0' itself."""
+    m = re.match(r'\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?\s*(?:-?(?:b|beta)\.?(\d+))?', v or '', re.I)
+    if not m:
+        return (0,)
+    a, b, c, beta = m.groups()
+    return (int(a), int(b or 0), int(c or 0), 0 if beta else 1, int(beta or 0))
+
+
+def is_test(v):
+    """A test (beta) build: published as a GitHub pre-release, offered only on the test channel."""
+    return vtuple(v)[3:4] == (0,)
 
 
 def repo():
@@ -43,17 +53,36 @@ def repo():
         return None
 
 
-def check(timeout=6):
-    """Newest release if it is newer than this one: dict(version, notes, url, size, sha256) or None."""
+def pick(releases, channel, current):
+    """The release to offer, or None.
+    stable: the newest stable release when it is newer - or, from a test build, the newest stable one even if it is
+            older (going back to stable is the point of switching the channel);
+    test:   the newest release of any kind (pre-releases included) when it is newer."""
+    rels = [r for r in releases if not r.get('draft') and (r.get('tag_name') or '').strip()]
+    if channel != 'test':
+        rels = [r for r in rels if not r.get('prerelease') and not is_test(r['tag_name'])]
+    if not rels:
+        return None
+    rel = max(rels, key=lambda r: vtuple(r['tag_name']))
+    ver = rel['tag_name'].strip().lstrip('vV')
+    cur = vtuple(current)
+    if vtuple(ver) > cur or (channel != 'test' and is_test(current) and vtuple(ver) != cur):
+        return rel
+    return None
+
+
+def check(timeout=6, channel='stable'):
+    """Release to install for this channel: dict(version, notes, url, size, sha256, back) or None
+    (back = it is older than this build: going back from a test build to stable)."""
     rp = repo()
     if not rp:
         return None
-    req = urllib.request.Request('https://api.github.com/repos/%s/releases/latest' % rp, headers=UA)
+    req = urllib.request.Request('https://api.github.com/repos/%s/releases?per_page=30' % rp, headers=UA)
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        rel = json.load(r)
-    ver = (rel.get('tag_name') or '').lstrip('vV')
-    if vtuple(ver) <= vtuple(current_version()):
+        rel = pick(json.load(r), channel, current_version())
+    if rel is None:
         return None
+    ver = (rel.get('tag_name') or '').strip().lstrip('vV')
     # the exe build updates from the -win64 archive, the source install from the plain one
     # (the exe archive is named KORRIDOR_Helper-...: the 1.0.0-1.0.1 updaters only know "korridor-helper" and must
     # not pick it; GitHub lists assets by name, so their order cannot be relied on)
@@ -65,7 +94,8 @@ def check(timeout=6):
     if not asset:
         return None
     dig = asset.get('digest') or ''
-    return dict(version=ver, notes=(rel.get('body') or '').strip(), url=asset['browser_download_url'],
+    return dict(version=ver, back=vtuple(ver) < vtuple(current_version()), test=is_test(ver),
+                notes=(rel.get('body') or '').strip(), url=asset['browser_download_url'],
                 size=asset.get('size', 0), sha256=dig.split(':', 1)[1] if dig.startswith('sha256:') else None,
                 name=asset['name'])
 
@@ -168,4 +198,5 @@ if __name__ == '__main__':
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
     print('repo:', repo(), 'version:', current_version())
-    print('update:', check())
+    print('update (stable):', check())
+    print('update (test):', check(channel='test'))

@@ -131,6 +131,12 @@ def publish(zips):
     gh = shutil.which('gh') or r'C:\Program Files\GitHub CLI\gh.exe'
     cmd = [gh, 'release', 'create', 'v' + __version__] + list(zips) + [
         '--repo', repo, '--title', 'KORRIDOR Helper ' + __version__, '--notes', notes]
+    import updater
+    if updater.is_test(__version__):
+        # a test build: a GitHub pre-release, never "latest" - stable helpers (releases/latest) do not see it,
+        # the test channel (updater.pick) does
+        cmd[cmd.index('--title') + 1] += ' (test)'
+        cmd += ['--prerelease', '--latest=false']
     print('gh release create v%s ...' % __version__)
     subprocess.run(cmd, check=True)
 

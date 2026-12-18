@@ -151,10 +151,18 @@ class ScrollFrame(tk.Frame):
 
 
 def _vtuple(v):
+    import updater                 # one version order everywhere: '1.1.0b1' < '1.1.0'
+    return updater.vtuple(str(v))
+
+
+def build_is_test():
+    """This build is a test (beta) one: the experimental lane advisor can be switched on."""
     try:
-        return tuple(int(x) for x in str(v).split('.'))
-    except ValueError:
-        return (0,)
+        import updater
+        from version import __version__
+        return updater.is_test(__version__)
+    except Exception:
+        return False
 
 
 def whats_new(seen, current, lang='ru', path=None, limit=5):
@@ -466,19 +474,27 @@ class App:
         self.root.after(300 if self.live else 1000, self.tick)
 
     # ---------------------------------------------------------------- updates from GitHub
-    def check_update(self):
+    def check_update(self, channel=None):
         try:
             import updater
-            info = updater.check()
+            info = updater.check(channel=channel or self.cfg.get('channel', 'stable'))
         except Exception:
             return                                   # offline / GitHub unavailable: say nothing
         if info:
             self.root.after(0, lambda: self.offer_update(info))
+        elif channel:                                # the player switched the channel: say there is nothing new
+            self.root.after(0, lambda: self.notice.config(text=_T('Обновлений нет: у вас последняя версия.'), fg=DIM))
 
     def offer_update(self, info):
         self.update_info = info
         self.notice_file = None
-        self.notice.config(text=_T('⬇ Доступна версия %s. Нажмите, чтобы обновить.') % info['version'], fg=GOOD)
+        if info.get('back'):
+            text = _T('⬇ Вернуться на стабильную версию %s. Нажмите, чтобы установить.')
+        elif info.get('test'):
+            text = _T('⬇ Доступна тестовая версия %s. Нажмите, чтобы обновить.')
+        else:
+            text = _T('⬇ Доступна версия %s. Нажмите, чтобы обновить.')
+        self.notice.config(text=text % info['version'], fg=GOOD)
         self.notice.unbind('<Button-1>')
         self.notice.bind('<Button-1>', lambda e: self.do_update())
 
@@ -545,6 +561,17 @@ class App:
         self.lang_note = tk.Label(lrow, text='', bg=BG, fg=DIM, cursor='hand2')
         self.lang_note.pack(side='left', padx=6)
         self.lang_note.bind('<Button-1>', lambda e: self.restart_now())
+        # update channel: stable releases, or test builds (GitHub pre-releases) with the experimental advisor
+        crow = tk.Frame(canvas_, bg=BG)
+        crow.pack(fill='x', pady=(4, 0))
+        tk.Label(crow, text=_T('Обновления:'), bg=BG, fg=ACC, font=('Segoe UI', 10, 'bold')).pack(side='left')
+        self.channel = tk.StringVar(value=self.cfg.get('channel', 'stable'))
+        for code, label in (('stable', _T('стабильные')), ('test', _T('тестовые'))):
+            tk.Radiobutton(crow, text=label, value=code, variable=self.channel, bg=BG, fg=FG, selectcolor=BG,
+                           activebackground=BG, command=self.change_channel).pack(side='left', padx=4)
+        tk.Label(canvas_, text='      ' + _T('тестовые — пробные версии с новым советником, назад можно в любой момент'), bg=BG, fg=DIM, anchor='w').pack(fill='x')
+        if build_is_test():
+            self.build_experiment_rows(canvas_)
         for title, items in SETTINGS:
             tk.Label(canvas_, text=title, bg=BG, fg=ACC, anchor='w', font=('Segoe UI', 10, 'bold')
                      ).pack(fill='x', pady=(8, 0))
@@ -888,6 +915,30 @@ class App:
         updater.restart()
         self.root.destroy()
 
+    def change_channel(self):
+        ch = self.channel.get()
+        self.cfg['channel'] = ch
+        self.toggle_esp()
+        self.notice.config(text=_T('Проверяю обновления…'), fg=DIM)
+        threading.Thread(target=lambda: self.check_update(ch), daemon=True).start()
+
+    def build_experiment_rows(self, parent):
+        """Test builds only: which lane advisor gives the advice, and whether the other one is shown too."""
+        tk.Label(parent, text=_T('Тестовая версия'), bg=BG, fg=ACC, anchor='w', font=('Segoe UI', 10, 'bold')
+                 ).pack(fill='x', pady=(8, 0))
+        row = tk.Frame(parent, bg=BG)
+        row.pack(fill='x')
+        tk.Label(row, text=_T('Советник «где стоять»:'), bg=BG, fg=FG).pack(side='left', padx=(4, 6))
+        self.advisor = tk.StringVar(value=self.cfg.get('advisor', 'test'))
+        for code, label in (('test', _T('экспериментальный')), ('stable', _T('стабильный'))):
+            tk.Radiobutton(row, text=label, value=code, variable=self.advisor, bg=BG, fg=FG, selectcolor=BG,
+                           activebackground=BG, command=self.toggle_esp).pack(side='left', padx=4)
+        v = self.opt_vars['advisor_both'] = tk.BooleanVar(value=self.cfg.get('advisor_both', True))
+        tk.Checkbutton(parent, text=_T('Показывать и второй совет (серая рамка)'), variable=v, bg=BG, fg=FG,
+                       selectcolor=BG, activebackground=BG, anchor='w', command=self.toggle_esp).pack(fill='x')
+        tk.Label(parent, text='      ' + _T('в запись пишутся оба совета, чтобы сравнить их по забегам'),
+                 bg=BG, fg=DIM, anchor='w').pack(fill='x')
+
     def build_mode_row(self, parent):
         """What the 'where to stand' advisor goes for (sim.LANE_MODES)."""
         row = tk.Frame(parent, bg=BG)
@@ -931,6 +982,12 @@ class App:
                 out[k] = 100                           # half-typed number
         out['lane_mode'] = getattr(self, 'mode_key', None) or self.cfg.get('lane_mode', 'balanced')
         out['enemy_w'] = dict(self.enemy_w)
+        out['channel'] = self.channel.get() if hasattr(self, 'channel') else self.cfg.get('channel', 'stable')
+        # the experimental advisor exists only in test builds
+        out['advisor'] = (self.advisor.get() if hasattr(self, 'advisor') else self.cfg.get('advisor', 'test')) \
+            if build_is_test() else 'stable'
+        if not build_is_test():
+            out['advisor_both'] = False
         return out
 
     def toggle_esp(self, save=True):
