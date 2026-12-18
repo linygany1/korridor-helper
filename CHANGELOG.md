@@ -1,5 +1,9 @@
 # Изменения
 
+## Unreleased
+- Thanks to oegwipari for testing and suggestions (Bernard's crosses, hitting the boss, the story path).
+- Спасибо oegwipari за тесты и предложения (кресты Бернара, урон по боссу, путь прохождения).
+
 ## 1.1.0b4
 - Test version: everything from 1.0.12 plus the experimental advisor of 1.1.0b2.
 - Тестовая версия: всё из 1.0.12 и экспериментальный советник из 1.1.0b2.
