@@ -434,6 +434,32 @@ def merge_hazards(live, model):
     return out
 
 
+def zone_kind(zone):
+    """'plague' / 'hole' / 'fire' for the warnings: the zone under you is not always fire."""
+    lab = (zone or {}).get('label')
+    if lab == _T('чума'):
+        return 'plague'
+    if lab == _T('чёрная дыра'):
+        return 'hole'
+    return 'fire'
+
+
+def get_out_text(zone, kind='short'):
+    """'get out of the fire / plague / black hole' in the three sizes the overlay uses."""
+    k = zone_kind(zone)
+    if kind == 'why':
+        return {'plague': _T('уйти из чумы'), 'hole': _T('уйти от чёрной дыры')}.get(k, _T('уйти из огня'))
+    if kind == 'boss':
+        return {'plague': _T('%s УЙДИ ИЗ ЧУМЫ %s'), 'hole': _T('%s УЙДИ ОТ ЧЁРНОЙ ДЫРЫ %s')}.get(
+            k, _T('%s УЙДИ ИЗ ОГНЯ %s'))
+    if kind == 'stuck':
+        return {'plague': _T('ЧУМА ПОД ТОБОЙ — безопасного места нет'),
+                'hole': _T('ЧЁРНАЯ ДЫРА РЯДОМ — безопасного места нет')}.get(
+            k, _T('ОГОНЬ ПОД ТОБОЙ — безопасного места нет'))
+    return {'plague': _T('%s  УЙДИ ИЗ ЧУМЫ  %s'), 'hole': _T('%s  УЙДИ ОТ ЧЁРНОЙ ДЫРЫ  %s')}.get(
+        k, _T('%s  УЙДИ ИЗ ОГНЯ  %s'))
+
+
 def zone_at(hazards, x, z, t0=0.0, t1=0.6):
     """The most damaging floor zone that covers (x, z) at any moment between t0 and t1 seconds from now."""
     best = None
@@ -1085,9 +1111,9 @@ class Esp:
             burning = getattr(self, 'burning', None)
             if burning and abs(best['x'] - px) > 0.05:
                 arrow = '◀◀' if best['x'] < px else '▶▶'
-                boss_cmd = (_T('%s УЙДИ ИЗ ОГНЯ %s') % (arrow, arrow), RED)
+                boss_cmd = (get_out_text(burning, 'boss') % (arrow, arrow), RED)
             elif burning:
-                boss_cmd = (_T('ОГОНЬ ПОД ТОБОЙ — безопасного места нет'), RED)
+                boss_cmd = (get_out_text(burning, 'stuck'), RED)
             elif here['lethal']:
                 arrow = '◀◀' if best['x'] < px else '▶▶'
                 boss_cmd = (_T('%s УЙДИ %s%s') % (arrow, _T('ВЛЕВО') if best['x'] < px else _T('ВПРАВО'), after_txt.upper()), RED)
@@ -1203,7 +1229,7 @@ class Esp:
         # real danger only
         if getattr(self, 'burning', None) and not bossinfo:
             arrow = '▶▶' if target_x > px else '◀◀'
-            out.append(('text', w / 2, h * 0.38, _T('%s  УЙДИ ИЗ ОГНЯ  %s') % (arrow, arrow), RED, 26))
+            out.append(('text', w / 2, h * 0.38, get_out_text(self.burning) % (arrow, arrow), RED, 26))
         elif here['lethal'] and abs(target_x - px) > 0.3 and not bossinfo:
             arrow = '▶▶' if target_x > px else '◀◀'
             out.append(('text', w / 2, h * 0.38, _T('%s  УЙДИ  %s') % (arrow, arrow), RED, 26))
@@ -1338,8 +1364,8 @@ class Esp:
         why = SIM.explain(best, here) if move else _T('стой тут')
         if getattr(self, 'burning', None):
             arrow = '▶▶' if best['x'] > px else '◀◀'
-            why = _T('уйти из огня')
-            out.append(('text', w / 2, h * 0.36, _T('%s  УЙДИ ИЗ ОГНЯ  %s') % (arrow, arrow), RED, 22))
+            why = get_out_text(self.burning, 'why')
+            out.append(('text', w / 2, h * 0.36, get_out_text(self.burning) % (arrow, arrow), RED, 22))
         elif here['lethal']:
             arrow = '▶▶' if best['x'] > px else '◀◀'
             out.append(('text', w / 2, h * 0.36, _T('⚠ ЗДЕСЬ СМЕРТЬ (%s)') % ('; '.join(

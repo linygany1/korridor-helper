@@ -176,3 +176,16 @@ class GemLabels(unittest.TestCase):
         ids = ['gem_armor', 'gem_regen', 'gem_reload', 'gem_damage']
         out = self.labels(ids, [dict(id='gem_damage', loss=0.0)])
         self.assertEqual(round(out[0][1]), 1920 - 52)
+
+
+class GetOut(unittest.TestCase):
+    def test_plague_is_not_fire(self):
+        import esp as E, sim as SIM
+        plague = dict(kind='zone', label='чума', dps=50)
+        self.assertIn('ЧУМЫ', E.get_out_text(plague))
+        self.assertEqual(E.get_out_text(plague, 'why'), 'уйти из чумы')
+        self.assertIn('ОГНЯ', E.get_out_text(dict(label='огонь по линии')))
+        here = dict(lethal=False, loss=100, net=100, value=0, gold=0, events=[('fire', 50, 0.1, 'чума')])
+        best = dict(lethal=False, loss=0, net=0, value=0, gold=0, events=[])
+        self.assertIn('уйти из чумы', SIM.explain(best, here))
+        self.assertNotIn('огня', SIM.explain(best, here))

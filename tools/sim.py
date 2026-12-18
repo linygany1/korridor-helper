@@ -364,7 +364,7 @@ def simulate(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0, dt
                     loss += hz['dps'] * dt
                     hp -= hz['dps'] * dt
                     if not events or events[-1][0] != 'fire':
-                        events.append(('fire', hz['dps'], t))
+                        events.append(('fire', hz['dps'], t, hz.get('label')))
                 elif hz['kind'] == 'strike' and abs(t - hz['at']) < dt / 2 + 1e-6:
                     loss += hz['damage']
                     hp -= hz['damage']
@@ -551,7 +551,7 @@ def simulate_np(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0,
                     loss += hz['dps'] * dt
                     hp -= hz['dps'] * dt
                     if not events or events[-1][0] != 'fire':
-                        events.append(('fire', hz['dps'], t))
+                        events.append(('fire', hz['dps'], t, hz.get('label')))
                 elif hz['kind'] == 'strike' and abs(t - hz['at']) < dt / 2 + 1e-6:
                     loss += hz['damage']
                     hp -= hz['damage']
@@ -848,7 +848,10 @@ def explain(best, here):
     if best.get('heal', 0) - here.get('heal', 0) >= 30:
         why.append(_T('лечит +%d ОЗ') % (best['heal'] - here.get('heal', 0)))
     if any(e[0] == 'fire' for e in here['events']) and not any(e[0] == 'fire' for e in best['events']):
-        why.append(_T('уйти из огня'))
+        lab = next(e[3] for e in here['events'] if e[0] == 'fire') if all(
+            len(e) > 3 for e in here['events'] if e[0] == 'fire') else None
+        why.append(_T('уйти из чумы') if lab == _T('чума') else
+                   _T('уйти от чёрной дыры') if lab == _T('чёрная дыра') else _T('уйти из огня'))
     if best.get('chain'):
         names = {'GoldenImp': _T('золотой имп'), 'MarkImp': _T('имп метки')}
         ch = [names.get(n, _T('жрец') if n.startswith('Priest') else n) for n in best['chain']]

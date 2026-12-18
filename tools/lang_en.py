@@ -558,4 +558,13 @@ EN = {
     'совет ищет место, откуда пули попадают в босса, но не ценой большого урона':
         'the advice looks for a spot where your bullets reach the boss, but not at the cost of a big hit',
     'бьёшь босса': 'you hit the boss',
+    # ---- get out of plague / black hole
+    'уйти из чумы': 'get out of the plague',
+    'уйти от чёрной дыры': 'get away from the black hole',
+    '%s УЙДИ ИЗ ЧУМЫ %s': '%s GET OUT OF THE PLAGUE %s',
+    '%s УЙДИ ОТ ЧЁРНОЙ ДЫРЫ %s': '%s GET AWAY FROM THE BLACK HOLE %s',
+    '%s  УЙДИ ИЗ ЧУМЫ  %s': '%s  GET OUT OF THE PLAGUE  %s',
+    '%s  УЙДИ ОТ ЧЁРНОЙ ДЫРЫ  %s': '%s  GET AWAY FROM THE BLACK HOLE  %s',
+    'ЧУМА ПОД ТОБОЙ — безопасного места нет': 'PLAGUE UNDER YOU: no safe spot',
+    'ЧЁРНАЯ ДЫРА РЯДОМ — безопасного места нет': 'BLACK HOLE NEAR: no safe spot',
 }
