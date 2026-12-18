@@ -120,3 +120,7 @@ The overlay hides while the game is paused.
 * **The game was not found**: put the path to its folder into `config\game_path.txt`.
 * **Something else**: run `KORRIDOR Helper.exe --selftest`. It checks the helper's parts and writes the result to
   `logs\selftest.txt`; send that file together with the `logs` folder.
+
+## Thanks
+
+* **oegwipari** — for testing and suggestions (Bernard's crosses, hitting the boss, the story path).
