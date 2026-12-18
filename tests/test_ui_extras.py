@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
@@ -118,3 +119,29 @@ class WhatsNew(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class NextRunes(unittest.TestCase):
+    def test_panel_layout_scales(self):
+        import esp as E
+        runes = [('rune_fire', 'Пламя', None), ('rune_burst', 'Очередь', None)]
+        s1, w1, h1 = E.next_runes_panel(runes, 10, 20, 1.0, 40)
+        s2, w2, h2 = E.next_runes_panel(runes, 10, 20, 2.0, 40)
+        self.assertEqual(s1[0][0], 'box')
+        self.assertAlmostEqual(w2, 2 * w1, delta=1)
+        self.assertAlmostEqual(h2, 2 * h1, delta=1)
+        self.assertEqual([s[3] for s in s1 if s[0] == 'textl'][1:], ['Пламя', 'Очередь'])
+
+    def test_picks_nearest_rune_gate_ahead(self):
+        import esp as E
+        e = E.Esp.__new__(E.Esp)
+        e.cat = types.SimpleNamespace(items={}, name=lambda i: i.upper())
+        fr = dict(player=(0, 0, 10.0), gates=[
+            dict(left='gem_damage', right='gem_regen', pos=(0, 0, 20.0)),
+            dict(left='rune_fire', right='rune_burst', pos=(0, 0, 70.0)),
+            dict(left='rune_echo', right='rune_aura', pos=(0, 0, 110.0)),
+            dict(left='rune_scar', right='rune_giant', pos=(0, 0, 5.0))])      # behind: passed
+        runes, dist = e.next_runes(fr)
+        self.assertEqual([r[0] for r in runes], ['rune_fire', 'rune_burst'])
+        self.assertEqual(dist, 60)
+        self.assertEqual(e.next_runes(dict(player=(0, 0, 0), gates=[]))[0], None)

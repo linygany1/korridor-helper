@@ -4,6 +4,8 @@ Usage from other modules:
     ov = Overlay(root); ov.follow_game(); ov.draw(shapes)
 shapes: list of ('rect', x0, y0, x1, y1, color, width) | ('line', x0, y0, x1, y1, color, width)
         | ('text', x, y, str, color, size) | ('circle', x, y, r, color, width)
+        | ('box', x0, y0, x1, y1, fill, outline) a filled panel | ('image', x, y, png_path, size, bg) left-centred
+          picture, its edges blended into the colour bg (the panel under it)
 A shape may end with a group tag '@name' (see tag()): every group is drawn in its own layer window, so each
 can have its own size (text and line width) and opacity: ov.styles = {name: (scale, opacity)}.
 """
@@ -60,7 +62,58 @@ def styled(s, scale):
         s[5] = max(1, int(round(s[5] * scale)))
     elif k == 'poly':
         s[4] = max(0, int(round(s[4] * scale)))
+    elif k == 'image':
+        s[4] = max(8, int(round(s[4] * scale)))
     return s
+
+
+_images = {}                 # (path, size, bg) -> PhotoImage (kept alive: tkinter drops images nobody holds)
+
+
+def photo(path, size, bg):
+    key = (path, size, bg)
+    im = _images.get(key)
+    if im is None:
+        try:
+            from PIL import Image, ImageTk
+            src = Image.open(path).convert('RGBA').resize((size, size), Image.LANCZOS)
+            base = Image.new('RGBA', src.size, bg)
+            base.alpha_composite(src)
+            im = ImageTk.PhotoImage(base.convert('RGB'))
+        except Exception:
+            im = False                          # missing / broken file: draw nothing
+        if len(_images) > 300:
+            _images.clear()
+        _images[key] = im
+    return im or None
+
+
+def render(c, shapes):
+    """Draw shapes on a tkinter canvas (the overlay layers and the 'place the panel' window)."""
+    for s in shapes:
+        kind = s[0]
+        if kind == 'rect':
+            c.create_rectangle(s[1], s[2], s[3], s[4], outline=s[5], width=s[6])
+        elif kind == 'box':
+            c.create_rectangle(s[1], s[2], s[3], s[4], fill=s[5], outline=s[6], width=1)
+        elif kind == 'image':
+            im = photo(s[3], s[4], s[5])
+            if im:
+                c.create_image(s[1], s[2], image=im, anchor='w')
+        elif kind == 'line':
+            c.create_line(s[1], s[2], s[3], s[4], fill=s[5], width=s[6])
+        elif kind == 'circle':
+            c.create_oval(s[1] - s[3], s[2] - s[3], s[1] + s[3], s[2] + s[3], outline=s[4], width=s[5])
+        elif kind == 'poly':                        # ('poly', [x0,y0,...], fill, outline, width, stipple)
+            c.create_polygon(*s[1], fill=s[2], outline=s[3], width=s[4], stipple=s[5])
+        elif kind == 'textl':                       # left-aligned text: ('textl', x, y, str, color, size)
+            c.create_text(s[1] + 1, s[2] + 1, text=s[3], fill='#111111', font=('Segoe UI', s[5], 'bold'),
+                          anchor='w')
+            c.create_text(s[1], s[2], text=s[3], fill=s[4], font=('Segoe UI', s[5], 'bold'), anchor='w')
+        elif kind == 'text':
+            # dark shadow so text reads on any background (pure black would be keyed out)
+            c.create_text(s[1] + 1, s[2] + 1, text=s[3], fill='#111111', font=('Segoe UI', s[5], 'bold'))
+            c.create_text(s[1], s[2], text=s[3], fill=s[4], font=('Segoe UI', s[5], 'bold'))
 
 
 class Layer:
@@ -88,27 +141,9 @@ class Layer:
             self.win.attributes('-alpha', a)
 
     def draw(self, shapes):
-        c = self.canvas
-        c.delete('all')
+        self.canvas.delete('all')
         self.empty = not shapes
-        for s in shapes:
-            kind = s[0]
-            if kind == 'rect':
-                c.create_rectangle(s[1], s[2], s[3], s[4], outline=s[5], width=s[6])
-            elif kind == 'line':
-                c.create_line(s[1], s[2], s[3], s[4], fill=s[5], width=s[6])
-            elif kind == 'circle':
-                c.create_oval(s[1] - s[3], s[2] - s[3], s[1] + s[3], s[2] + s[3], outline=s[4], width=s[5])
-            elif kind == 'poly':                        # ('poly', [x0,y0,...], fill, outline, width, stipple)
-                c.create_polygon(*s[1], fill=s[2], outline=s[3], width=s[4], stipple=s[5])
-            elif kind == 'textl':                       # left-aligned text: ('textl', x, y, str, color, size)
-                c.create_text(s[1] + 1, s[2] + 1, text=s[3], fill='#111111', font=('Segoe UI', s[5], 'bold'),
-                              anchor='w')
-                c.create_text(s[1], s[2], text=s[3], fill=s[4], font=('Segoe UI', s[5], 'bold'), anchor='w')
-            elif kind == 'text':
-                # dark shadow so text reads on any background (pure black would be keyed out)
-                c.create_text(s[1] + 1, s[2] + 1, text=s[3], fill='#111111', font=('Segoe UI', s[5], 'bold'))
-                c.create_text(s[1], s[2], text=s[3], fill=s[4], font=('Segoe UI', s[5], 'bold'))
+        render(self.canvas, shapes)
 
 
 class Overlay:

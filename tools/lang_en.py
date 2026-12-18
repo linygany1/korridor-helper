@@ -546,4 +546,11 @@ EN = {
     'архив повреждён (контрольная сумма не совпала)': 'the archive is damaged (checksum mismatch)',
     'в архиве нет помощника': 'the archive does not contain the helper',
     'версия в архиве не совпадает с релизом': 'the archive version does not match the release',
+    # ---- next runes panel
+    'Следующие руны': 'Next runes',
+    'названия и картинки рун ближайших рунных ворот, как только игра их выбрала':
+        'names and pictures of the runes at the next rune gate, as soon as the game has rolled them',
+    'Настроить надпись': 'Place the panel',
+    ' · через %d м': ' · in %d m',
+    'тащите мышью · Enter — сохранить · Esc — отмена': 'drag with the mouse · Enter saves · Esc cancels',
 }

@@ -28,6 +28,7 @@ EXE_NAME = 'KORRIDOR Helper'
 HIDDEN = ['esp', 'updater', 'selfcheck', 'update_data', 'dump_metadata', 'extract_catalog', 'player_settings',
           'extract_text', 'memreader', 'il2cpp_code', 'gamepath', 'heapscan', 'version', 'paths', 'runlog', 'live',
           'unitynative', 'overlay', 'recorder', 'sim', 'boss', 'unity_assets', 'i18n', 'lang_en', 'numpy', 'PIL.ImageGrab', 'pefile',
+          'rune_icons', 'PIL.Image', 'PIL.ImageTk',
           'concurrent.futures.process']
 
 

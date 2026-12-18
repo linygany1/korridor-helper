@@ -64,6 +64,7 @@ SETTINGS = [
         ('lanes', _T('Линии и где стою'), _T('разметка шести линий, ваша линия, кольцо под героем')),
         ('hazards', _T('Опасности'), _T('огонь на полу, стрелы, взрыв тролля')),
         ('gates', _T('Советы на воротах'), ''),
+        ('nextrunes', _T('Следующие руны'), _T('названия и картинки рун ближайших рунных ворот, как только игра их выбрала')),
         ('epiphany', _T('Прозрение'), _T('сколько ещё длится ускорение')),
         ('detail', _T('Подробный режим'), _T('всё сразу: что убивать телом, цена линий')),
     ]),
@@ -123,7 +124,7 @@ LANE_MODE_TEXT = {        # sim.LANE_MODES: (name, what it does)
     'kills': (_T('Больше убийств'), _T('обычные враги ×4: встать туда, где больше убьёте')),
 }
 
-VISUAL = ('advice', 'targets', 'rays', 'lanes', 'hazards', 'gates', 'epiphany', 'boss', 'shop', 'runes', 'route',
+VISUAL = ('advice', 'targets', 'rays', 'lanes', 'hazards', 'gates', 'nextrunes', 'epiphany', 'boss', 'shop', 'runes', 'route',
           'secrets')                 # overlay parts with their own size / opacity (esp.VISUAL_GROUPS)
 
 
@@ -582,6 +583,9 @@ class App:
                 row.pack(fill='x')
                 tk.Checkbutton(row, text=text, variable=v, bg=BG, fg=FG, selectcolor=BG, activebackground=BG,
                                anchor='w', command=self.toggle_esp).pack(side='left')
+                if key == 'nextrunes':
+                    tk.Button(row, text=_T('Настроить надпись'), bg='#2a2a32', fg=FG, relief='flat',
+                              activebackground='#3a3a48', command=self.place_next_runes).pack(side='left', padx=6)
                 if key in VISUAL:                  # size and opacity of this part of the overlay
                     for pre, lo, hi, tip in (('alpha_', 10, 100, _T('непрозр. %')), ('size_', 50, 250, _T('размер %'))):
                         nv = self.num_vars[pre + key] = tk.IntVar(value=int(self.cfg.get(pre + key, 100)))
@@ -606,6 +610,81 @@ class App:
                                'Помощник только читает память игры и ничего в ней не меняет.'),
                  bg=BG, fg=DIM, anchor='w', justify='left').pack(fill='x', pady=(12, 0))
         self.toggle_esp(save=False)
+
+    # ---------------------------------------------------------------- "next runes" panel: put it where you like
+    def place_next_runes(self):
+        """Show the panel over the game as a window you can drag; Enter saves the spot, Esc cancels."""
+        import esp as E
+        import overlay as O
+        import rune_icons as RI
+        if getattr(self, 'placer', None):
+            self.placer.lift()
+            return
+        runes = None
+        if self.esp and getattr(self.esp, 'last_fr', None):
+            runes = self.esp.next_runes(self.esp.last_fr)[0]
+        if not runes:
+            runes = [(i, self.cat.name(i), RI.icon_path(i, (self.cat.items.get(i) or {}).get('itemName', i)))
+                     for i in ('rune_fire', 'rune_burst') if i in self.cat.items]
+        opts = self.options()
+        scale = max(0.5, min(2.5, opts.get('size_nextrunes', 100) / 100))
+        alpha = max(0.1, min(1.0, opts.get('alpha_nextrunes', 100) / 100))
+        shapes, w, h = E.next_runes_panel(runes, 0, 0, scale, 40)
+        hint_h = 26
+        g = O.game_rect() or (0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight())
+        fx, fy = self.cfg.get('nextrunes_pos') or E.NEXT_RUNES_POS
+        win = self.placer = tk.Toplevel(self.root)
+        win.overrideredirect(True)
+        win.attributes('-topmost', True)
+        win.attributes('-alpha', max(0.35, alpha))
+        win.geometry('%dx%d+%d+%d' % (int(w) + 1, int(h) + hint_h, g[0] + fx * g[2], g[1] + fy * g[3]))
+        c = tk.Canvas(win, bg=E.PANEL_BG, highlightthickness=2, highlightbackground='#ffcc66', cursor='fleur')
+        c.pack(fill='both', expand=True)
+        O.render(c, [O.styled(s_, scale) for s_ in shapes])
+        c.create_text(w / 2, h + hint_h / 2, text=_T('тащите мышью · Enter — сохранить · Esc — отмена'),
+                      fill='#ffcc66', font=('Segoe UI', 9))
+        if self.esp:
+            self.esp.placing = True
+        drag = {}
+
+        def press(e):
+            drag.update(x=e.x_root - win.winfo_x(), y=e.y_root - win.winfo_y())
+
+        def move(e):
+            win.geometry('+%d+%d' % (e.x_root - drag['x'], e.y_root - drag['y']))
+
+        def close(save):
+            if save:
+                gr = O.game_rect() or g
+                self.cfg['nextrunes_pos'] = [round(min(0.98, max(0.0, (win.winfo_x() - gr[0]) / gr[2])), 4),
+                                             round(min(0.98, max(0.0, (win.winfo_y() - gr[1]) / gr[3])), 4)]
+                self.toggle_esp()
+            if self.esp:
+                self.esp.placing = False
+            self.placer = None
+            win.destroy()
+        c.bind('<ButtonPress-1>', press)
+        c.bind('<B1-Motion>', move)
+        win.bind('<Return>', lambda e: close(True))
+        win.bind('<KP_Enter>', lambda e: close(True))
+        win.bind('<Escape>', lambda e: close(False))
+        win.after(50, win.focus_force)
+        # Enter / Esc also work when the game keeps the keyboard focus (the window may not get it)
+        import ctypes
+        keys = ctypes.windll.user32.GetAsyncKeyState
+        was = {0x0D: True, 0x1B: True}             # ignore a key already held when the window opened
+
+        def poll():
+            if self.placer is not win:
+                return
+            for vk, save in ((0x0D, True), (0x1B, False)):
+                down = bool(keys(vk) & 0x8000)
+                if down and not was[vk]:
+                    close(save)
+                    return
+                was[vk] = down
+            win.after(40, poll)
+        win.after(40, poll)
 
     # ---------------------------------------------------------------- enemies: the player's own priorities
     def build_enemies_tab(self, nb):
@@ -982,6 +1061,8 @@ class App:
                 out[k] = 100                           # half-typed number
         out['lane_mode'] = getattr(self, 'mode_key', None) or self.cfg.get('lane_mode', 'balanced')
         out['enemy_w'] = dict(self.enemy_w)
+        if self.cfg.get('nextrunes_pos'):
+            out['nextrunes_pos'] = list(self.cfg['nextrunes_pos'])
         out['channel'] = self.channel.get() if hasattr(self, 'channel') else self.cfg.get('channel', 'stable')
         # the experimental advisor exists only in test builds
         out['advisor'] = (self.advisor.get() if hasattr(self, 'advisor') else self.cfg.get('advisor', 'test')) \

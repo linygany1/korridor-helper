@@ -21,6 +21,7 @@ import heapscan as HS  # noqa: E402
 import live as L  # noqa: E402
 import overlay as O  # noqa: E402
 import recorder as RC  # noqa: E402
+import rune_icons as RI  # noqa: E402
 import sim as SIM  # noqa: E402
 import unitynative as U  # noqa: E402
 from i18n import T as _T  # noqa: E402
@@ -36,9 +37,9 @@ LANE_EDGE, LANE_NUM, LANE_ME = '#8a8a94', '#b0b0b8', '#3fa7c4'
 GREEN, RED, YEL, WHITE, DIM, CYAN = '#7bd88f', '#ff5c5c', '#ffcc66', '#f0f0f0', '#a0a0a8', '#7fe3ff'
 # feature switches: name -> default (the helper window's Settings tab, saved in config/overlay.json)
 DEFAULT_OPTS = dict(advisor='stable', advisor_both=False, lane_mode='balanced', enemy_w={}, detail=False, between=True, lanes=True, rays=True, advice=True, targets=True, hazards=True, boss=True,
-                    gates=True, epiphany=True, runes=False, shop=True, route=True, secrets=True, record=False, journal=True, update=True)
+                    gates=True, nextrunes=True, epiphany=True, runes=False, shop=True, route=True, secrets=True, record=False, journal=True, update=True)
 # overlay parts with their own size / opacity (the Settings tab; each is drawn in its own layer window)
-VISUAL_GROUPS = ('advice', 'targets', 'rays', 'lanes', 'hazards', 'gates', 'epiphany', 'boss',
+VISUAL_GROUPS = ('advice', 'targets', 'rays', 'lanes', 'hazards', 'gates', 'nextrunes', 'epiphany', 'boss',
                  'shop', 'runes', 'route', 'secrets')
 HOTKEY_VK = 0x76                    # F7: show / hide the overlay in game
 CUP_RU = {0: _T('урон'), 1: _T('скорострельность'), 2: _T('реген'), 3: _T('броня'), 4: _T('священный')}
@@ -79,6 +80,28 @@ def lane_of(x):
 
 
 # ------------------------------------------------------------------------------------------------ reading
+NEXT_RUNES_POS = (0.62, 0.30)     # default top-left of the "next runes" panel, share of the game window
+PANEL_BG, PANEL_EDGE = '#17171d', '#3a3a48'
+
+
+def next_runes_panel(runes, x, y, scale=1.0, dist=None):
+    """The "next runes" panel: [(rune_id, name, icon_png or None)] at top-left (x, y). Positions are laid out
+    for `scale`; text and picture sizes are the base ones (overlay.styled multiplies them by the same scale).
+    Returns (shapes, width, height)."""
+    pad, icon, row = 10 * scale, 40, 46 * scale
+    title = _T('Следующие руны') + (_T(' · через %d м') % dist if dist is not None else '') + ':'
+    w = max(len(title) * 8.4, max((len(n) for _, n, _ in runes), default=0) * 9.0 + icon + 12) * scale + 2 * pad
+    h = 2 * pad + 22 * scale + row * len(runes)
+    out = [('box', x, y, x + w, y + h, PANEL_BG, PANEL_EDGE), ('textl', x + pad, y + pad + 9 * scale, title, YEL, 11)]
+    cy = y + pad + 22 * scale + row / 2
+    for rid, name, png in runes:
+        if png:
+            out.append(('image', x + pad, cy, png, icon, PANEL_BG))
+        out.append(('textl', x + pad + (icon + 10) * scale, cy, name, WHITE, 13))
+        cy += row
+    return out, w, h
+
+
 class Scene:
     """Reads one frame of the level from memory."""
 
@@ -599,6 +622,7 @@ class Esp:
         self.secret_scan = None        # thread
         self.secret_scene = None
         self.boss_name = None          # boss seen on screen (the run journal reads it)
+        self.placing = False            # the Settings tab is placing the "next runes" panel: do not draw it
         self.opts = dict(DEFAULT_OPTS)  # feature switches (the helper's Settings tab fills them)
         self.key_down = False          # in-game hotkey (F7) shows / hides the overlay
         self.tick()
@@ -772,6 +796,9 @@ class Esp:
             shapes += self.gate_shapes(fr, gate, gate_rows, r[2], r[3])
         if bossinfo and self.detail and self.opt('boss'):
             shapes += self.boss_shapes(fr, bossinfo, danger, r[2], r[3])
+        self.last_fr = fr                       # for the Settings tab: the runes the panel shows right now
+        if self.opt('nextrunes') and not self.placing:
+            shapes += self.next_runes_shapes(fr, r[2], r[3])
         if self.rec.active:
             shapes.append(('text', 70, 20, _T('● REC  F8 = отметка'), RED, 10))
         self.ov.draw(shapes)
@@ -1523,6 +1550,31 @@ class Esp:
         pts = [P((x + r * math.cos(a), 0, z + r * math.sin(a))) for a in [i * math.pi / 12 for i in range(25)]]
         pts = [p for p in pts if p]
         return [('line', a[0], a[1], b[0], b[1], col, width) for a, b in zip(pts, pts[1:])]
+
+    def next_runes(self, fr):
+        """The nearest gate ahead that offers runes (the game rolls them when the gate appears, ~85 m ahead):
+        ([(id, name, icon)], distance in m) or (None, None)."""
+        pz = fr['player'][2] if fr.get('player') else 0.0
+        ahead = sorted((g_ for g_ in fr.get('gates') or [] if g_['pos'] and g_['pos'][2] > pz
+                        and str(g_['left']).startswith('rune_') and str(g_['right']).startswith('rune_')),
+                       key=lambda g_: g_['pos'][2])
+        if not ahead:
+            return None, None
+        g_ = ahead[0]
+        out = []
+        for rid in dict.fromkeys((g_['left'], g_['right'])):
+            it = self.cat.items.get(rid) or {}
+            out.append((rid, self.cat.name(rid), RI.icon_path(rid, it.get('itemName', rid))))
+        return out, int(g_['pos'][2] - pz)
+
+    def next_runes_shapes(self, fr, w, h):
+        runes, dist = self.next_runes(fr)
+        if not runes:
+            return []
+        fx, fy = self.opts.get('nextrunes_pos') or NEXT_RUNES_POS
+        scale = self.styles().get('nextrunes', (1.0, 1.0))[0]
+        shapes, _, _ = next_runes_panel(runes, fx * w, fy * h, scale, dist)
+        return O.tag(shapes, 'nextrunes')
 
     def gate_shapes(self, fr, gate, rows, w, h):
         if not gate or not rows:

@@ -1,5 +1,9 @@
 # Изменения
 
+## Unreleased
+- "Next runes" panel: as soon as the game has rolled the runes of the next rune gate (about 85 m ahead), the overlay shows their names and pictures (taken from your game files). Settings: on/off, size and opacity, and "Place the panel" - drag it anywhere, Enter saves the spot, Esc cancels.
+- Надпись «Следующие руны»: как только игра выбрала руны ближайших рунных ворот (примерно за 85 м), оверлей показывает их названия и картинки (берутся из файлов вашей игры). В настройках: вкл/выкл, размер и прозрачность и «Настроить надпись» — перетащите её куда удобно, Enter сохраняет место, Esc отменяет.
+
 ## 1.1.0b3
 - Test version: everything from 1.0.11 plus the experimental advisor of 1.1.0b2.
 - Тестовая версия: всё из 1.0.11 и экспериментальный советник из 1.1.0b2.
