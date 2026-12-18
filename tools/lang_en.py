@@ -553,4 +553,9 @@ EN = {
     'Настроить надпись': 'Place the panel',
     ' · через %d м': ' · in %d m',
     'тащите мышью · Enter — сохранить · Esc — отмена': 'drag with the mouse · Enter saves · Esc cancels',
+    # ---- boss damage
+    'Бить босса': 'Hit the boss',
+    'совет ищет место, откуда пули попадают в босса, но не ценой большого урона':
+        'the advice looks for a spot where your bullets reach the boss, but not at the cost of a big hit',
+    'бьёшь босса': 'you hit the boss',
 }

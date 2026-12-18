@@ -37,7 +37,7 @@ LANE_EDGE, LANE_NUM, LANE_ME = '#8a8a94', '#b0b0b8', '#3fa7c4'
 GREEN, RED, YEL, WHITE, DIM, CYAN = '#7bd88f', '#ff5c5c', '#ffcc66', '#f0f0f0', '#a0a0a8', '#7fe3ff'
 # feature switches: name -> default (the helper window's Settings tab, saved in config/overlay.json)
 DEFAULT_OPTS = dict(advisor='stable', advisor_both=False, lane_mode='balanced', enemy_w={}, detail=False, between=True, lanes=True, rays=True, advice=True, targets=True, hazards=True, boss=True,
-                    gates=True, nextrunes=True, epiphany=True, runes=False, shop=True, route=True, secrets=True, record=False, journal=True, update=True)
+                    gates=True, nextrunes=True, bossdps=True, epiphany=True, runes=False, shop=True, route=True, secrets=True, record=False, journal=True, update=True)
 # overlay parts with their own size / opacity (the Settings tab; each is drawn in its own layer window)
 VISUAL_GROUPS = ('advice', 'targets', 'rays', 'lanes', 'hazards', 'gates', 'nextrunes', 'epiphany', 'boss',
                  'shop', 'runes', 'route', 'secrets')
@@ -764,8 +764,14 @@ class Esp:
                 e['value'] = KILL_VALUE.get(e['name'], 0.15)   # ordinary enemies: key targets decide
             # the player's own priorities: the advisor mode and the Enemies tab (percent per enemy)
             e['value'] *= mode.get(SIM.kind_of(e['name']), 1.0) * weights.get(e['name'], 100) / 100.0
+        # "hit the boss from here": damage on the boss itself is worth something (not on Bernard's crosses)
+        boss_dps = bool(bossinfo) and self.opt('bossdps')
         for e in fr['enemies']:
             e['urgent'] = SIM.URGENT.get(e['name'])
+            if boss_dps and e['boss'] and not e['name'].endswith('Cross'):
+                e['dv'] = SIM.BOSS_DMG_W / max(e.get('maxhp') or e['hp'], 1.0)
+            else:
+                e.pop('dv', None)
         hazards = merge_hazards(fr.get('hazards') or [], self.boss_hazards(fr, bossinfo, danger, hp_now, st['hp']))
         spawns = self.predicted_spawns(fr, bossinfo, ctx['stage'])
         fr['spawns'] = spawns

@@ -1,6 +1,10 @@
 # Изменения
 
 ## Unreleased
+- "Hit the boss" (Settings → Bosses, on by default): on bosses the advice also values the damage your bullets deal to the boss and says "you hit the boss" when that is why it moves you. Never at the cost of a big hit.
+- Huge HP (hundreds of thousands): hits are now counted against at most 15 000 HP, so a 5 000 strike still moves the advice. Before, it barely mattered and the advice could stay under Bernard's cross.
+- «Бить босса» (Настройки → Боссы, включено по умолчанию): на боссах совет ценит и урон пуль по самому боссу и пишет «бьёшь босса», когда переводит из-за этого. Не ценой большого урона.
+- Огромные ОЗ (сотни тысяч): урон теперь оценивается относительно не больше 15 000 ОЗ, поэтому удар на 5 000 всё равно сдвигает совет. Раньше он почти ничего не значил, и совет мог стоять под крестом Бернара.
 - Bernard's falling cross (and every instant attack): from the game code it hits you when you are within its length behind where it lands, not only right under it. The advisor used to see the cross land 6 m ahead as harmless and could tell you to stand there.
 - Падающий крест Бернара (и все мгновенные удары): по коду игры он попадает, если вы ближе к нему, чем его длина, а не только прямо под местом падения. Раньше советник считал крест, падающий в 6 м впереди, безопасным и мог советовать стоять там.
 - "Next runes" panel: as soon as the game has rolled the runes of the next rune gate (about 85 m ahead), the overlay shows their names and pictures (taken from your game files). Settings: on/off, size and opacity, and "Place the panel" - drag it anywhere, Enter saves the spot, Esc cancels.

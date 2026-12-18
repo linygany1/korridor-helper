@@ -24,7 +24,9 @@ DETOUR_MAX = 2.2          # how far a side trip for body kills may go
 CHAIN3 = True             # plan chains of three key targets
 LETHAL_WINDOW = 3.0       # 'deadly here' looks only this far ahead (later threats you will dodge; they still cost score)
 HP_W_SAFE, HP_W_DANGER = 4.0, 14.0
-RESERVE, RESERVE_W = 0.35, 60.0      # experimental advisor: HP reserve (share of max HP) and the price of using it   # HP cost weight when healthy / near death (see hp_cost)
+RESERVE, RESERVE_W = 0.35, 60.0
+HP_CAP = 15000.0     # HP costs are counted against at most this much HP: with 200 000 HP a 5 000 hit still matters
+BOSS_DMG_W = 10.0    # score for taking a boss's whole max HP ("hit the boss from here"; e['dv'] = this / max HP)      # experimental advisor: HP reserve (share of max HP) and the price of using it   # HP cost weight when healthy / near death (see hp_cost)
 REACTION = 0.3            # seconds before you react to a new advice
 DANGER_SIDE = 0.35        # extra margin around enemies whose touch would cost half your HP or more
 DANGER_FRONT = 0.8
@@ -241,7 +243,7 @@ def simulate(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0, dt
                v=(v_default if e['vz'] is None and not e.get('boss') else
                   -e['vz'] if e['vz'] is not None and e['vz'] < -0.05 else 0.0))
           for e in enemies]
-    loss = value = gold = heal = 0.0
+    loss = value = gold = heal = boss_dmg = 0.0
     kills, events, verdict = 0, [], {}
     hp, hp_max = hp_now, max(st.get('hp', hp_now), hp_now)
     hp_min = hp_min_near = hp_now
@@ -299,6 +301,9 @@ def simulate(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0, dt
             for _, e in hits[:k_hit]:
                 if not e.get('blocks'):
                     e['hp'] -= dps * dt
+                    if e.get('dv'):                  # damage on the boss is worth something by itself
+                        value += e['dv'] * dps * dt
+                        boss_dmg += dps * dt
         if ambient > 0:                             # measured damage from sources outside the model
             for e in alive:
                 if not e.get('boss') and 0.2 < e['z'] - pz <= DamageMeter.REACH:
@@ -383,7 +388,7 @@ def simulate(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0, dt
             heal += got
     return dict(loss=loss, value=value, gold=gold, kills=kills, events=events, verdict=verdict, x=target_x,
                 back=back, heal=heal, net=max(0.0, loss - heal), hp_min=hp_min, hp_min_near=hp_min_near,
-                keys=keys_taken[0], snaps=snap_at)
+                keys=keys_taken[0], snaps=snap_at, boss_dmg=boss_dmg)
 
 
 simulate_py = simulate          # reference version (pure Python), kept for checks
@@ -413,6 +418,9 @@ def simulate_np(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0,
                   -e['vz'] if e['vz'] is not None and e['vz'] < -0.05 else 0.0 for e in enemies], dtype=float)
     SIZE = np.array([e.get('size', 1) for e in enemies], dtype=float)
     BLOCKS = np.array([bool(e.get('blocks')) for e in enemies])
+    DV = np.array([float(e.get('dv', 0.0)) for e in enemies])
+    DV_ANY = bool(DV.any())
+    boss_dmg = 0.0
     BOSS = np.array([bool(e.get('boss')) for e in enemies])
     ALIVE = np.ones(n, dtype=bool)
     HW = bhalf + ENEMY_HALF * SIZE
@@ -479,6 +487,11 @@ def simulate_np(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0,
                 if c.size:
                     c = c[~BLOCKS[c]]
                     HP[c] -= dps * dt
+                    if DV_ANY:
+                        dvs = float(DV[c].sum())
+                        if dvs:
+                            value += dvs * dps * dt
+                            boss_dmg += float(np.count_nonzero(DV[c])) * dps * dt
             if ambient > 0:
                 amb = ai[front_ok & (dz <= DamageMeter.REACH) & ~BOSS[ai]]
                 HP[amb] -= ambient * dt
@@ -562,7 +575,7 @@ def simulate_np(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0,
             heal += got
     return dict(loss=float(loss), value=float(value), gold=float(gold), kills=kills, events=events, verdict=verdict,
                 x=target_x, back=back, heal=float(heal), net=float(max(0.0, loss - heal)), hp_min=float(hp_min),
-                hp_min_near=float(hp_min_near), keys=keys_taken, snaps=snap_at)
+                hp_min_near=float(hp_min_near), keys=keys_taken, snaps=snap_at, boss_dmg=boss_dmg)
 
 
 NP_FROM = 80                    # numpy pays off from ~80 enemies (fixed per-step cost below that)
@@ -610,7 +623,7 @@ def hp_cost(r, st, hp_now):
     hp_max = max(st.get('hp', hp_now), hp_now, 1)
     low = max(0.0, r['hp_min']) / hp_max
     w = HP_W_SAFE + (HP_W_DANGER - HP_W_SAFE) * max(0.0, 0.6 - low) / 0.6
-    cost = st.get('hp_scale', 1.0) * w * r['net'] / max(hp_now, 1)      # hp_scale: the advisor mode (LANE_MODES)
+    cost = st.get('hp_scale', 1.0) * w * r['net'] / max(min(hp_now, HP_CAP), 1)   # hp_scale: the advisor mode
     if st.get('reserve'):
         # experimental advisor: keep a reserve of HP. A plan that takes you below RESERVE of max HP pays a price
         # bigger than any priest is worth (an autopilot run went from 2750 to 429 HP for a priest and five fleas);
@@ -653,7 +666,7 @@ def two_step_routes(res, enemies, hazards, st, P, hp_now, px, pz, gold_weight):
         return r.get('snaps', {}).get(tm, (r['loss'], r['value'], r['gold']))
 
     def lin(loss, value, gold):
-        return value + gold_weight * gold - st.get('hp_scale', 1.0) * HP_W_SAFE * loss / max(hp_now, 1)
+        return value + gold_weight * gold - st.get('hp_scale', 1.0) * HP_W_SAFE * loss / max(min(hp_now, HP_CAP), 1)
     ok = [r for r in res if not r['lethal']]
     floor = max((lin(r['loss'], r['value'], r['gold']) - MOVE_COST * abs(r['x'] - px) for r in ok), default=-1e9)
     est = []
@@ -829,6 +842,9 @@ def explain(best, here):
         why.append(_T('убить жреца (камень)'))
     if best.get('urgent_kills', 0) > here.get('urgent_kills', 0):
         why.append(_T('быстрее убить опасного'))
+    if best.get('boss_dmg', 0) - here.get('boss_dmg', 0) >= 0.15 * max(best.get('boss_dmg', 0), 1) \
+            and best.get('boss_dmg', 0) > 50:
+        why.append(_T('бьёшь босса'))
     if best.get('heal', 0) - here.get('heal', 0) >= 30:
         why.append(_T('лечит +%d ОЗ') % (best['heal'] - here.get('heal', 0)))
     if any(e[0] == 'fire' for e in here['events']) and not any(e[0] == 'fire' for e in best['events']):
