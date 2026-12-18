@@ -1,6 +1,12 @@
 # Изменения
 
-## Unreleased
+## 1.1.0b3
+- Test version: everything from 1.0.11 plus the experimental advisor of 1.1.0b2.
+- Тестовая версия: всё из 1.0.11 и экспериментальный советник из 1.1.0b2.
+- Phantom gates are gone: the overlay no longer shows gate advice for the "segment 0" gate at the end of a floor (it is never reached) or for any gate once the boss is out.
+- Пропали фантомные ворота: оверлей больше не показывает совет для ворот «сегмента 0» в конце этажа (до них не доходят) и для любых ворот, когда вышел босс.
+
+## 1.0.11
 - Phantom gates are gone: the overlay no longer shows gate advice for the "segment 0" gate at the end of a floor (it is never reached) or for any gate once the boss is out.
 - Пропали фантомные ворота: оверлей больше не показывает совет для ворот «сегмента 0» в конце этажа (до них не доходят) и для любых ворот, когда вышел босс.
 
