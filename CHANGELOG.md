@@ -1,5 +1,9 @@
 # Изменения
 
+## 1.1.0b5
+- Test version: everything from 1.0.13 plus the experimental advisor of 1.1.0b2.
+- Тестовая версия: всё из 1.0.13 и экспериментальный советник из 1.1.0b2.
+
 ## 1.0.13
 - No more phantom gates during an epiphany: empty gates (hidden panels) kept the runes of their previous use and the overlay showed them.
 - Больше нет фантомных ворот во время прозрения: пустые ворота (со скрытыми панелями) хранили руны прошлых ворот, и оверлей их показывал.
