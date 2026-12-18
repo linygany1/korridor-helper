@@ -3,6 +3,7 @@ by holding A / D, so the lane advisors can be tested over many levels without a 
 
     python tools/dev/autopilot.py            # the helper window + overlay as usual, autopilot ready
     F9 in the game: autopilot on / off (starts OFF)
+    A / D / arrows while it is on: you drive; half a second after you let go it drives again (stays on)
 
 What it does
   - Reads the game memory exactly like the helper (read-only). Writes nothing into the game: it only presses keys,
@@ -36,6 +37,9 @@ VK_F9 = 0x78
 DEADBAND = 0.10        # m: close enough to the advised spot
 LEAD = 0.06            # s: let go this early (the hero keeps moving a frame or two after the key is released)
 STALE = 1.0            # s: advice older than this (menu, pause, the overlay is off) -> hands off
+HANDBACK = 0.5         # s: the player let go of the movement keys this long ago -> the autopilot drives again
+MOVE_VK = {0x41: 'a', 0x44: 'd', 0x25: 'left', 0x27: 'right'}    # A, D, arrows: the player moves the hero
+LLKHF_INJECTED = 0x10
 
 
 class KEYBDINPUT(ctypes.Structure):
@@ -57,6 +61,59 @@ def send_key(name, down):
     user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
 
 
+class KBDLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [('vkCode', wt.DWORD), ('scanCode', wt.DWORD), ('flags', wt.DWORD), ('time', wt.DWORD),
+                ('dwExtraInfo', ctypes.c_size_t)]
+
+
+HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wt.WPARAM, wt.LPARAM)
+user32.CallNextHookEx.argtypes = [wt.HHOOK, ctypes.c_int, wt.WPARAM, wt.LPARAM]
+user32.CallNextHookEx.restype = ctypes.c_ssize_t
+user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wt.HINSTANCE, wt.DWORD]
+user32.SetWindowsHookExW.restype = wt.HHOOK
+
+
+class PlayerKeys:
+    """Which movement keys the PLAYER holds. A low-level keyboard hook sees every key with a flag for keys sent by
+    a program (LLKHF_INJECTED), so the autopilot's own A / D presses are not taken for the player's."""
+    def __init__(self):
+        self.down = set()               # vk codes held by the player
+        self.last_up = 0.0              # when the player last let go of a movement key
+        self.last_down = None           # (vk, time) of the player's last movement key press
+        self.ok = False
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def _proc(self, code, wparam, lparam):
+        try:
+            if code == 0:
+                k = ctypes.cast(lparam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
+                if k.vkCode in MOVE_VK and not (k.flags & LLKHF_INJECTED):
+                    if wparam in (0x100, 0x104):                 # WM_KEYDOWN / WM_SYSKEYDOWN
+                        if k.vkCode not in self.down:
+                            self.last_down = (k.vkCode, time.time())
+                        self.down.add(k.vkCode)
+                    elif wparam in (0x101, 0x105):               # WM_KEYUP / WM_SYSKEYUP
+                        self.down.discard(k.vkCode)
+                        self.last_up = time.time()
+        except Exception:
+            pass
+        return user32.CallNextHookEx(None, code, wparam, lparam)
+
+    def _loop(self):
+        self._cb = HOOKPROC(self._proc)                          # keep a reference: the hook calls it
+        hook = user32.SetWindowsHookExW(13, self._cb, None, 0)   # WH_KEYBOARD_LL
+        self.ok = bool(hook)
+        msg = wt.MSG()
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:   # LL hooks need a message loop
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+
+    def active(self, now=None):
+        """The player drives: a movement key is held, or was let go less than HANDBACK s ago."""
+        now = now or time.time()
+        return bool(self.down) or now - self.last_up < HANDBACK
+
+
 class Pilot:
     def __init__(self, app):
         self.app = app
@@ -70,6 +127,8 @@ class Pilot:
                         encoding='utf-8')
         self.err_sum, self.err_n = 0.0, 0
         self.f9 = False
+        self.keys = PlayerKeys()
+        self.player_driving = False
 
     def say(self, text):
         self.log.write(time.strftime('%H:%M:%S ') + text + '\n')
@@ -140,6 +199,16 @@ class Pilot:
                 x = 0.58
         return x
 
+    def yield_to_player(self):
+        """The player pressed a movement key: let go of ours. If the player pressed the SAME key we hold, do not send
+        its key-up (that would cancel the player's own press in the game): the player's key-up releases it."""
+        if self.held:
+            vk = {'a': 0x41, 'd': 0x44}[self.held]
+            if vk in self.keys.down:
+                self.held = None
+            else:
+                self.press(None)
+
     def poll_f9(self):
         down = bool(user32.GetAsyncKeyState(VK_F9) & 0x8000)
         if down and not self.f9 and O.game_is_foreground():
@@ -155,6 +224,8 @@ class Pilot:
 
     def run(self):
         last_x, last_t, move_start = None, None, None
+        time.sleep(0.5)
+        self.say('player keys watch: %s' % ('on (A / D / arrows take over)' if self.keys.ok else 'FAILED'))
         while True:
             try:
                 self.poll_f9()
@@ -162,6 +233,17 @@ class Pilot:
                     self.press(None)
                     time.sleep(0.02)
                     continue
+                if self.keys.active():
+                    if not self.player_driving:
+                        self.say('player drives (movement key pressed)')
+                        self.player_driving = True
+                    self.yield_to_player()
+                    last_x = last_t = move_start = None
+                    time.sleep(0.005)
+                    continue
+                if self.player_driving:
+                    self.say('autopilot drives again')
+                    self.player_driving = False
                 px = self.player_x()
                 tx = self.target(px) if px is not None else None
                 if tx is None:
@@ -209,6 +291,8 @@ class Pilot:
 
 def main():
     orig = BH.App.__init__
+    # a test build for other players (tools/dev/make_autopilot.py): never update itself into the plain helper
+    BH.App.check_update = lambda self, channel=None: None
 
     def init(self, *a, **kw):
         orig(self, *a, **kw)
@@ -226,4 +310,9 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    import multiprocessing
+    multiprocessing.freeze_support()      # exe build: the planner's worker processes start through this same exe
+    if '--selftest' in sys.argv:
+        BH.selftest()
+    else:
+        main()
