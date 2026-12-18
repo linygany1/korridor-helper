@@ -145,3 +145,13 @@ class NextRunes(unittest.TestCase):
         self.assertEqual([r[0] for r in runes], ['rune_fire', 'rune_burst'])
         self.assertEqual(dist, 60)
         self.assertEqual(e.next_runes(dict(player=(0, 0, 0), gates=[]))[0], None)
+
+
+class Strikes(unittest.TestCase):
+    def test_falling_cross_reaches_the_hero(self):
+        import esp as E
+        z0, z1 = E.strike_z(8.85, 8.0)          # lands 6 m ahead of a hero at z 2.85, 8 m long
+        self.assertLessEqual(z0, 2.85)
+        self.assertGreaterEqual(z1, 8.85)
+        z0, _ = E.strike_z(8.85, 4.0)           # shorter than the gap: misses
+        self.assertGreater(z0, 2.85)

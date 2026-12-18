@@ -371,8 +371,8 @@ def fx_hazards(g, nat, fxs, pz, stage, cls_cache=None, name_cache=None, seen=Non
             size = g.num(f, cls, 'size', 'f') or 1.0
             length = g.num(f, cls, 'length', 'f') or 2.0
             if at >= 0:
-                out.append(dict(kind='strike', x0=pos[0] - size / 2, x1=pos[0] + size / 2, z0=pos[2] - length / 2,
-                                z1=pos[2] + length / 2, at=at,
+                z0, z1 = strike_z(pos[2], length)
+                out.append(dict(kind='strike', x0=pos[0] - size / 2, x1=pos[0] + size / 2, z0=z0, z1=z1, at=at,
                                 damage=_num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
                                 label=_T('удар'), pos=pos, r=size / 2, fx=name))
             if name == 'InstantAttack_Simon' and 0 <= el < SIMON_FIRE_DELAY:
@@ -384,6 +384,13 @@ def fx_hazards(g, nat, fxs, pz, stage, cls_cache=None, name_cache=None, seen=Non
                                 start=st0, end=st0 + SIMON_FIRE['dur'], label=_T('огонь'), pos=pos, r=h,
                                 fx='FireGround_SmallSimon?', predicted=True))
     return out
+
+
+def strike_z(z, length):
+    """Depth an instant attack hits (FX_InstantAttack.DealDamage, from the game code): the hero is hit when
+    fx.z - hero.z < length and |fx.x - hero.x| < size / 2. So it reaches `length` back from where it lands
+    (Bernard's falling cross lands ~6 m ahead and still hits you), not +-length/2 around it."""
+    return z - length, z + 1.0
 
 
 def _scene_read_hazards(self, pz):

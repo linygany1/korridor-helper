@@ -1,6 +1,8 @@
 # Изменения
 
 ## Unreleased
+- Bernard's falling cross (and every instant attack): from the game code it hits you when you are within its length behind where it lands, not only right under it. The advisor used to see the cross land 6 m ahead as harmless and could tell you to stand there.
+- Падающий крест Бернара (и все мгновенные удары): по коду игры он попадает, если вы ближе к нему, чем его длина, а не только прямо под местом падения. Раньше советник считал крест, падающий в 6 м впереди, безопасным и мог советовать стоять там.
 - "Next runes" panel: as soon as the game has rolled the runes of the next rune gate (about 85 m ahead), the overlay shows their names and pictures (taken from your game files). Settings: on/off, size and opacity, and "Place the panel" - drag it anywhere, Enter saves the spot, Esc cancels.
 - Надпись «Следующие руны»: как только игра выбрала руны ближайших рунных ворот (примерно за 85 м), оверлей показывает их названия и картинки (берутся из файлов вашей игры). В настройках: вкл/выкл, размер и прозрачность и «Настроить надпись» — перетащите её куда удобно, Enter сохраняет место, Esc отменяет.
 
