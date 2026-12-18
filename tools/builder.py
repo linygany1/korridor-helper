@@ -655,6 +655,65 @@ DOOR_RU = {
     ('CatacombScene_Malta', 'LevelDoor_Anagni'): _T('дверь ближе к центру'),
     ('CatacombScene_Naples', 'LevelDoor_Anagni'): _T('дверь слева'),
 }
+# The game's story run (R.InHistoricalSequence, from the game code): GameSave.playedLevels must be, in order,
+# Cluny, Inab, Toulouse, Anagni, Marseille. playedLevels holds indexes into LevelSettings.levels:
+LEVEL_DOOR = {0: 'LevelDoor_Anagni', 1: 'LevelDoor_Cluny', 2: 'LevelDoor_Toulouse', 3: 'LevelDoor_Marseille',
+              4: 'LevelDoor_Inab', 5: 'LevelDoor_Sorbonne'}
+STORY = [1, 4, 2, 0, 3]
+
+
+def story_step(played):
+    """Where the story run stands: ('next', level index) / ('done', None) / ('broken', index that broke it)."""
+    played = list(played or [])
+    for i, lv in enumerate(played[:len(STORY)]):
+        if lv != STORY[i]:
+            return 'broken', i
+    if len(played) >= len(STORY):
+        return 'done', None
+    return 'next', STORY[len(played)]
+
+
+def story_lines(cat, room, played, keys=(), scrolls=None):
+    """Lines for the route panel: the next level of the story run and the way to it from `room`.
+    [(text, kind)] with kind 'head' / 'path' / 'locked' / 'tip' / 'dim'."""
+    state, arg = story_step(played)
+    names = [room_ru(cat, LEVEL_DOOR[i]).replace(_T('выход '), '') for i in STORY]
+    out = []
+    if state == 'broken':
+        out.append((_T('Прохождение: в этом забеге порядок уже другой (этап %d) — нужен новый забег') % (arg + 1), 'dim'))
+        out.append(('  ' + ' → '.join(names), 'dim'))
+        return out
+    if state == 'done':
+        out.append((_T('Прохождение: все 5 уровней по порядку пройдены'), 'head'))
+        out.append((_T('  положите свитки на полки (Неаполь)') +
+                    (_T(' — у вас %d') % scrolls if scrolls else ''), 'tip'))
+        return out
+    k = len(played or [])
+    trail = ' → '.join(('[%s]' % n) if i == k else n for i, n in enumerate(names))
+    out.append((_T('Прохождение, этап %d из 5: %s') % (k + 1, trail), 'head'))
+    target = LEVEL_DOOR[arg]
+    if not room:
+        return out
+    if k == 0:
+        out.append((_T('  первый уровень забега — Клюни'), 'path'))
+        return out
+    ways = [p for p in routes(cat, room, keys) if p['path'][-1] == target]
+    if not ways:
+        out.append((_T('  отсюда к выходу %s дороги нет') % names[k], 'dim'))
+        return out
+    for p in ways[:2]:
+        txt = ' → '.join(room_ru(cat, r) for r in p['path'][1:])
+        door = DOOR_RU.get((room, p['path'][1])) if len(p['path']) > 1 else None
+        if door:
+            txt = '[%s] ' % door + txt
+        if p['need']:
+            out.append(('  ' + txt + _T('  (нужно: %s)') % ', '.join(KEY_RU.get(x, str(x)) for x in p['need']),
+                        'locked'))
+        else:
+            out.append(('  ' + txt, 'path'))
+    return out
+
+
 SORBONNE_AFTER = 5      # after five combat stages in a run, the next combat exit leads to the Sorbonne
 
 

@@ -76,6 +76,7 @@ SETTINGS = [
         ('shop', _T('Магазин'), _T('оценки товаров, наперстки, какой камень отдать')),
         ('runes', _T('Выбор и бан рун'), _T('ситуативно, по умолчанию выключено')),
         ('route', _T('Маршрут по катакомбам'), _T('куда ведут двери, нужные ключи, тратить или копить на следующий магазин')),
+        ('story', _T('Путь прохождения'), _T('Клюни → Инаб → Тулуза → Ананьи → Марсель: какой уровень следующий и дорога к нему; в конце — свитки на полки в Неаполе')),
         ('secrets', _T('Секреты и клады'), _T('поиск тайников в комнате, список кладов')),
     ]),
     (_T('Запись'), [
@@ -811,7 +812,7 @@ class App:
         if not hasattr(self, 'map_canvas') or (not force and self.nb.select() != str(self.map_tab)):
             return
         ms = self.map_state()
-        sig = (ms.get('room'), tuple(ms.get('keys') or ()), len(ms.get('ids') or ()), ms.get('stage'),
+        sig = (ms.get('room'), tuple(ms.get('keys') or ()), tuple(ms.get('played') or ()), len(ms.get('ids') or ()), ms.get('stage'),
                self.map_canvas.winfo_width(), self.map_canvas.winfo_height())
         if sig == self.map_sig and not force:
             return
@@ -883,6 +884,11 @@ class App:
             verdict = ms.get('verdict')
             if verdict:
                 t.insert('end', '\n' + verdict[0] + '\n', 'tip')
+        story = ms.get('story') or []
+        if story:
+            t.insert('end', '\n')
+            for txt, kind in story:
+                t.insert('end', txt + '\n', {'head': 'h', 'path': 'good', 'tip': 'tip'}.get(kind, 'dim'))
         if (ms.get('stage') or 0) >= B.SORBONNE_AFTER:
             t.insert('end', _T('\nПосле %d боевых этапов любой боевой выход ведёт в Сорбонну.\n') % B.SORBONNE_AFTER, 'tip')
         t.insert('end', _T('\nКак выбирается лучший путь: каждый магазин на пути оценивается под вашу сборку — '

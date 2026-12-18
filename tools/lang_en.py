@@ -567,4 +567,17 @@ EN = {
     '%s  УЙДИ ОТ ЧЁРНОЙ ДЫРЫ  %s': '%s  GET AWAY FROM THE BLACK HOLE  %s',
     'ЧУМА ПОД ТОБОЙ — безопасного места нет': 'PLAGUE UNDER YOU: no safe spot',
     'ЧЁРНАЯ ДЫРА РЯДОМ — безопасного места нет': 'BLACK HOLE NEAR: no safe spot',
+    # ---- story run
+    'Путь прохождения': 'Story path',
+    'Клюни → Инаб → Тулуза → Ананьи → Марсель: какой уровень следующий и дорога к нему; в конце — свитки на полки в Неаполе':
+        'Cluny → Inab → Toulouse → Anagni → Marseille: which level is next and the way to it; at the end, scrolls on the shelves in Naples',
+    'Прохождение: в этом забеге порядок уже другой (этап %d) — нужен новый забег':
+        'Story: this run already went another way (stage %d), start a new run',
+    'Прохождение: все 5 уровней по порядку пройдены': 'Story: all 5 levels done in order',
+    '  положите свитки на полки (Неаполь)': '  put the scrolls on the shelves (Naples)',
+    ' — у вас %d': ': you have %d',
+    'Прохождение, этап %d из 5: %s': 'Story, stage %d of 5: %s',
+    '  первый уровень забега — Клюни': '  the first level of the run is Cluny',
+    '  отсюда к выходу %s дороги нет': '  no way from here to the %s exit',
+    '▼ положите свитки на полки ▼': '▼ put the scrolls on the shelves ▼',
 }

@@ -189,3 +189,24 @@ class GetOut(unittest.TestCase):
         best = dict(lethal=False, loss=0, net=0, value=0, gold=0, events=[])
         self.assertIn('уйти из чумы', SIM.explain(best, here))
         self.assertNotIn('огня', SIM.explain(best, here))
+
+
+class StoryRun(unittest.TestCase):
+    """Order from R.InHistoricalSequence: Cluny, Inab, Toulouse, Anagni, Marseille (LevelSettings indexes)."""
+    def test_steps(self):
+        import builder as B
+        self.assertEqual(B.story_step([]), ('next', 1))
+        self.assertEqual(B.LEVEL_DOOR[B.story_step([1])[1]], 'LevelDoor_Inab')
+        self.assertEqual(B.LEVEL_DOOR[B.story_step([1, 4, 2, 0])[1]], 'LevelDoor_Marseille')
+        self.assertEqual(B.story_step([1, 4, 2, 0, 3])[0], 'done')
+        self.assertEqual(B.story_step([1, 2]), ('broken', 1))
+
+    def test_way_to_next_level(self):
+        import builder as B
+        cat = B.Catalog()
+        keys = {1, 2, 3, 4, 5, 6}
+        lines = B.story_lines(cat, 'CatacombScene_Clermont', [1], keys)
+        self.assertIn('[Инаб]', lines[0][0])
+        self.assertTrue(any(k == 'path' and 'Лиссабон' in t and 'Инаб' in t for t, k in lines))
+        lines = B.story_lines(cat, 'CatacombScene_Rome', [1, 4, 2, 0], set())
+        self.assertTrue(any(k == 'locked' and 'Марсель' in t for t, k in lines))

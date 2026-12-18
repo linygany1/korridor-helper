@@ -37,7 +37,7 @@ LANE_EDGE, LANE_NUM, LANE_ME = '#8a8a94', '#b0b0b8', '#3fa7c4'
 GREEN, RED, YEL, WHITE, DIM, CYAN = '#7bd88f', '#ff5c5c', '#ffcc66', '#f0f0f0', '#a0a0a8', '#7fe3ff'
 # feature switches: name -> default (the helper window's Settings tab, saved in config/overlay.json)
 DEFAULT_OPTS = dict(advisor='stable', advisor_both=False, lane_mode='balanced', enemy_w={}, detail=False, between=True, lanes=True, rays=True, advice=True, targets=True, hazards=True, boss=True,
-                    gates=True, nextrunes=True, bossdps=True, epiphany=True, runes=False, shop=True, route=True, secrets=True, record=False, journal=True, update=True)
+                    gates=True, nextrunes=True, bossdps=True, story=True, epiphany=True, runes=False, shop=True, route=True, secrets=True, record=False, journal=True, update=True)
 # overlay parts with their own size / opacity (the Settings tab; each is drawn in its own layer window)
 VISUAL_GROUPS = ('advice', 'targets', 'rays', 'lanes', 'hazards', 'gates', 'nextrunes', 'epiphany', 'boss',
                  'shop', 'runes', 'route', 'secrets')
@@ -1726,8 +1726,10 @@ class Esp:
             self.map_state = self.read_map_state(ids, ctx, here_offers, cur)    # the helper's Map tab
         except Exception:
             pass
-        if self.opt('route'):
+        if self.opt('route') or self.opt('story'):
             lines += self.route_lines(ids, ctx, here_offers, cur)
+        if self.opt('story'):
+            out += self.shelf_shapes(w, h)
         mark(lines, n0, 'route')
         n0 = len(lines)
         # treasures of the whole run are generated once (CatacombsManager.GenerateTreasures) and stored in the save
@@ -1806,7 +1808,18 @@ class Esp:
                 except Exception:
                     pass
         plan = B.catacomb_plan(self.cat, ids, ctx, room, keys, here_offers) if room and sf else ([], None)
-        return dict(room=room, keys=sorted(keys), lines=plan[0], verdict=plan[1], t=time.time(),
+        played, scrolls = [], None
+        gs = g.ptr(sf, 'SaveFile', 'currentGameSave') if sf else 0
+        if gs:
+            try:
+                played = list(g.list_i32(g.ptr(gs, 'GameSave', 'playedLevels')) or [])
+                scrolls = g.num(gs, 'GameSave', 'bossScrolls')
+            except Exception:
+                pass
+        scrolls = scrolls if isinstance(scrolls, int) and 0 < scrolls < 100 else None
+        story = B.story_lines(self.cat, room, played, keys, scrolls)
+        return dict(room=room, keys=sorted(keys), lines=plan[0], verdict=plan[1], t=time.time(), story=story,
+                    played=played,
                     stage=ctx.get('stage') or 0, ids=list(ids), ctx=dict(ctx))
 
     def route_lines(self, ids, ctx, here_offers, cur):
@@ -1816,9 +1829,13 @@ class Esp:
         if not room:
             return [(_T('Маршрут: комната не определена'), DIM, 11)]
         paths, verdict = ms['lines'], ms['verdict']
-        if not paths:
-            return []
-        out = [(_T('Маршрут из %s:') % B.room_ru(self.cat, room), YEL, 12)]
+        out = []
+        if self.opt('story'):
+            col = {'head': YEL, 'path': GREEN, 'locked': DIM, 'tip': CYAN, 'dim': DIM}
+            out += [(txt, col.get(kind, WHITE), 12 if kind == 'head' else 11) for txt, kind in ms.get('story') or []]
+        if not paths or not self.opt('route'):
+            return out
+        out.append((_T('Маршрут из %s:') % B.room_ru(self.cat, room), YEL, 12))
         for txt, open_ in paths:
             out.append(('  ' + txt, WHITE if open_ else DIM, 10))
         if verdict:
@@ -1826,6 +1843,23 @@ class Esp:
             if verdict[1] and verdict[1]['top']:
                 out.append((_T('  там: ') + ', '.join('%s %+.0f' % (r['name'], r['delta']) for r in verdict[1]['top']),
                             CYAN, 10))
+        return out
+
+    def shelf_shapes(self, w, h):
+        """Naples: after the story run, the scrolls go on the shelves (NaplesShelf). A label over the shelf."""
+        ms = getattr(self, 'map_state', None) or {}
+        if ms.get('room') != 'CatacombScene_Naples' or B.story_step(ms.get('played'))[0] != 'done':
+            return []
+        g = self.lv.g
+        try:
+            shelf = g.q(g.static('NaplesShelf', 'I'))
+        except Exception:
+            shelf = 0
+        if not shelf:
+            return []
+        g.learn(shelf)
+        out = self.obj_label(shelf, _T('▼ положите свитки на полки ▼'), CYAN, 16, w, h, dy=1.6)
+        O.tag(out, 'route')
         return out
 
     def obj_label(self, obj, text, col, size, w, h, cam=None, dy=1.2):
