@@ -266,6 +266,10 @@ class Scene:
                 # no gate ahead is reached any more
                 if g.num(p, 'SegmentGate', 'segment') == 0 or boss_up:
                     continue
+                # empty gates (SegmentGate.SetupEmpty: epiphany segments and others): the panels are hidden and
+                # type = SegmentRewardType.empty, but the pooled gate keeps the item ids of its last use
+                if g.num(p, 'SegmentGate', 'type') == 0:
+                    continue
                 gp = nat.position(p)
                 gates.append(dict(left=B.norm_id(g.mstr(g.ptr(p, 'SegmentGate', 'leftItemID'))),
                                   right=B.norm_id(g.mstr(g.ptr(p, 'SegmentGate', 'rightItemID'))),

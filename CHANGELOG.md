@@ -1,6 +1,8 @@
 # Изменения
 
 ## Unreleased
+- No more phantom gates during an epiphany: empty gates (hidden panels) kept the runes of their previous use and the overlay showed them.
+- Больше нет фантомных ворот во время прозрения: пустые ворота (со скрытыми панелями) хранили руны прошлых ворот, и оверлей их показывал.
 - Thanks to oegwipari for testing and suggestions (Bernard's crosses, hitting the boss, the story path).
 - Спасибо oegwipari за тесты и предложения (кресты Бернара, урон по боссу, путь прохождения).
 
