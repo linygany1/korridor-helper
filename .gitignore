@@ -13,3 +13,6 @@ __pycache__/
 data/
 dump/
 build/
+
+# copies of the game save made by tools/dev/save_jump.py
+save_backups/
