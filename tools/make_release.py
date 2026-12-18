@@ -18,7 +18,7 @@ from version import __version__  # noqa: E402
 
 TOOLS = ['build_helper', 'builder', 'runlog', 'esp', 'live', 'memreader', 'unitynative', 'overlay', 'recorder', 'sim',
          'boss', 'heapscan', 'update_data', 'gamepath', 'selfcheck', 'updater', 'il2cpp_code', 'dump_metadata',
-         'extract_catalog', 'extract_text', 'player_settings', 'unity_assets', 'version', 'paths', 'i18n', 'lang_en']
+         'extract_catalog', 'extract_text', 'player_settings', 'unity_assets', 'version', 'paths', 'i18n', 'lang_en', 'rune_icons']
 DOCS = ['README.md', 'README.ru.md', 'CHANGELOG.md']
 CONFIG = ['config/build_rules.json', 'config/update.json']
 FILES = ['KORRIDOR Helper.bat', 'install.bat', 'requirements.txt'] + DOCS + CONFIG
