@@ -227,6 +227,8 @@ class Scene:
             self.hist = {k: v for k, v in self.hist.items() if k in alive}
         # gates ahead with their world position
         gates = []
+        mm = lv.singleton('MainManager')
+        boss_up = any(e['boss'] for e in enemies) or bool(mm and g.ptr(mm, 'MainManager', 'currentBoss'))
         lm = lv.singleton('LevelManager')
         if lm:
             for p in g.list_ptrs(g.ptr(lm, 'LevelManager', 'activeSegmentGates')):
@@ -235,6 +237,11 @@ class Scene:
                 if 'SegmentGate' not in g.klasses:
                     g.learn(p)
                 if g.num(p, 'SegmentGate', 'entered', 'b'):
+                    continue
+                # phantom gates: segment 0 comes after segment 32 at the end of a floor and is never reached
+                # (the boss stops the corridor; in recordings it froze 43 m ahead), and once the boss is out
+                # no gate ahead is reached any more
+                if g.num(p, 'SegmentGate', 'segment') == 0 or boss_up:
                     continue
                 gp = nat.position(p)
                 gates.append(dict(left=B.norm_id(g.mstr(g.ptr(p, 'SegmentGate', 'leftItemID'))),

@@ -1,5 +1,9 @@
 # Изменения
 
+## Unreleased
+- Phantom gates are gone: the overlay no longer shows gate advice for the "segment 0" gate at the end of a floor (it is never reached) or for any gate once the boss is out.
+- Пропали фантомные ворота: оверлей больше не показывает совет для ворот «сегмента 0» в конце этажа (до них не доходят) и для любых ворот, когда вышел босс.
+
 ## 1.1.0b2
 - Test version. The experimental "where to stand" advisor keeps an HP reserve: a plan that takes you below 35% of max HP is chosen only when everything else is worse (an autopilot run went from 2750 to 429 HP for a priest and five fleas). On recordings: plans that dip below the reserve 9.2% -> 2.9% of the time, HP spent -14%, loot -8%.
 - Teleport priests: from the game code, a far one jumps to a lane that is neither its own nor next to it each time it takes enough damage, so it rarely reaches you in your lane. Sideways trolls (Troll_Sidewalk) are expected where they will be when they reach you.
