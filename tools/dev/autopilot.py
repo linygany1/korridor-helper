@@ -122,7 +122,13 @@ class Pilot:
         d = getattr(esp, 'drive', None) if esp else None
         if not d or time.time() - d['t'] > STALE or not esp.enabled:
             return None
-        if (getattr(esp, 'state', None) or {}).get('state') not in (None, 'play'):
+        state = (getattr(esp, 'state', None) or {}).get('state')
+        if state != getattr(self, 'last_state', None):
+            self.say('game state: %s%s' % (state, '' if state in (None, 'play', 'boss') else ' (hands off)'))
+            self.last_state = state
+        # 'boss' too: a boss fight is its own game state (both 18.12 boss fights ran without the autopilot,
+        # and the hero stood under the mace)
+        if state not in (None, 'play', 'boss'):
             return None
         x = d['x']
         g = d.get('gate')
