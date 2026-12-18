@@ -1,5 +1,9 @@
 # Изменения
 
+## 1.1.0b4
+- Test version: everything from 1.0.12 plus the experimental advisor of 1.1.0b2.
+- Тестовая версия: всё из 1.0.12 и экспериментальный советник из 1.1.0b2.
+
 ## 1.0.12
 - "Story path" (Settings, on by default): the order the game checks for the story run (Cluny → Inab → Toulouse → Anagni → Marseille), which level is next this run and the way to its exit from the room you are in, with the keys it needs. Also in the Map tab. After the fifth level: "put the scrolls on the shelves" over the shelf in Naples. If the run already went another way, it says so.
 - «Путь прохождения» (Настройки, включено по умолчанию): порядок уровней, который игра проверяет для прохождения (Клюни → Инаб → Тулуза → Ананьи → Марсель), какой уровень следующий в этом забеге и дорога к его выходу из текущей комнаты с нужными ключами. Также во вкладке «Карта». После пятого уровня — «положите свитки на полки» над полкой в Неаполе. Если забег уже пошёл другим путём, так и пишет.
