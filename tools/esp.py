@@ -203,7 +203,10 @@ class Scene:
                 continue
             prev = self.hist.get(p)
             vz = (pos[2] - prev[1]) / (now - prev[0]) if prev and now - prev[0] > 1e-3 else None
-            self.hist[p] = (now, pos[2])
+            vx = (pos[0] - prev[2]) / (now - prev[0]) if prev and len(prev) > 2 and now - prev[0] > 1e-3 else 0.0
+            # sideways speed, smoothed (a hop or a teleport is one big step: ignored by the cap)
+            vx = 0.0 if abs(vx) > 4.0 else 0.7 * (prev[3] if prev and len(prev) > 3 else 0.0) + 0.3 * vx
+            self.hist[p] = (now, pos[2], pos[0], vx)
             name = self.names.get(cfg) or '?'
             money, size = self.extra.get(cfg, (0.0, 1))
             cls = self.cls.get(p) or g.learn(p) or ''
@@ -214,7 +217,7 @@ class Scene:
                     g.learn(p)
                 item = B.norm_id(g.mstr(g.ptr(p, 'OpponentBehavior_Priest', 'itemID'))) or 'gem_damage'
             pend = self.pending_damage(p) if self.want_pending else 0.0
-            enemies.append(dict(ptr=p, name=name, pos=pos, hp=hp, maxhp=hv['maxHp'] or hp, pend=pend,
+            enemies.append(dict(ptr=p, name=name, pos=pos, hp=hp, maxhp=hv['maxHp'] or hp, pend=pend, vx=vx,
                                 slot=v['slotID'], vz=vz, boss=name in self.boss_names,
                                 cls=cls, money=money if 0 <= money < 1e4 else 0.0,
                                 size=size if 0 < size < 6 else 1, item=item, troll=name.startswith('Troll'),
@@ -747,6 +750,11 @@ class Esp:
             best = dict(min(res, key=lambda r_: abs(r_['x'] - tx)), x=tx, back=None, route=None, chain=None)
             self.hold.update(x=tx, back=None, since=time.time(), t_back=None)   # do not drift back into it
         lanes = [min(res, key=lambda r_: abs(r_['x'] - lx)) for lx in LANES]
+        # where the advice says to stand, for tools/dev/autopilot.py (an experiment outside the releases)
+        side = None
+        if gate is not None and gate_rows and gate_rows[0].get('value') is not None and gate['left'] != gate['right']:
+            side = (-1 if gate_rows[0]['id'] == gate['left'] else 1, gate['pos'][2] - fr['player'][2])
+        self.drive = dict(t=time.time(), x=best['x'], px=px, gate=side, boss=bool(bossinfo))
         guides = self.guide_shapes(fr, r[2], r[3])
         if self.detail:
             shapes = O.tag(self.level_shapes2(fr, best, here, lanes, hazards, st, hp_now, r[2], r[3]), 'advice')
@@ -770,6 +778,7 @@ class Esp:
                                   ids=ids, meter=[round(v, 2) for v in getattr(self, 'dmg_meter', (1.0, 0.0))],
                                   advisor=self.opt('advisor') or 'stable',
                                   alt_x=round(alt[0]['x'], 2) if alt else None,
+                                  raw_x=round(self.sim_last[0]['x'], 2),     # before holding: compare with alt_x
                                   pend=[round(e.get('pend') or 0) for e in fr['enemies']]))
 
     def plan(self, enemies, hazards, st, hp_now, px, pz):
@@ -1124,6 +1133,8 @@ class Esp:
         else:
             target_x, label = best['x'], None
         hot_lanes = soon
+        if getattr(self, 'drive', None):
+            self.drive['x'] = target_x               # boss: the lane that stays clear of the next strike
         a, b = P((target_x - 0.45, 0, pz - 0.2)), P((target_x + 0.45, 0, pz + 0.6))
         if a and b:
             out.append(('rect', min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]), GREEN, 4))

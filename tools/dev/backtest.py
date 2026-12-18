@@ -37,10 +37,16 @@ except OSError:
 BOSS_HP = 8000                   # recordings have no boss flag: a single huge-HP enemy in 'play' is a boss
 
 
+USE_PEND = False                 # --pend: the experimental advisor's view (SIM.apply_pending)
+
+
 def enemies_of(r, ids=None):
     out = []
+    pend = r.get('pend') if USE_PEND else None          # queued bullet damage (recordings since 1.0.10)
     for i, e in enumerate(r.get('enemies') or []):
         name, x, z, hp, mx, slot, vz = e
+        if pend and i < len(pend) and pend[i]:
+            hp = max(0.5, hp - pend[i])
         out.append(dict(name=name, pos=(x, 0.0, z), hp=hp, maxhp=mx, vz=vz, ptr=ids[i] if ids else i,
                         size=SIZE.get(name, 1) if 0 < SIZE.get(name, 1) < 6 else 1,
                         boss=mx >= BOSS_HP and ' ' in name, troll=name.startswith('Troll'), value=1.0))
@@ -110,6 +116,8 @@ def main():
     W = float(args.pop(0)) if args and args[0].replace('.', '').isdigit() else 3.0
     use_meter = '--no-meter' not in args
     use_hop = '--no-hop' not in args
+    global USE_PEND
+    USE_PEND = '--pend' in args
     args = [a for a in args if not a.startswith('--')]
     dirs = args or sorted(glob.glob(os.path.join(ROOT, 'recordings', '*')))
     P = B.Catalog().settings
@@ -144,6 +152,8 @@ def main():
             en = enemies_of(r)
             pz = r['player'][2]
             back = [(t, x) for t, x in path[1:]]
+            if USE_PEND:                          # the experimental advisor's view (1.1.0b2): teleport priests
+                en = SIM.expand_teleport(en, pz)
             if use_hop:
                 en = SIM.expand_hoppers(en, pz)
             res = SIM.simulate_py(en, [], st, P, r['hp'], path[0][1], pz, path[0][1], horizon=W,

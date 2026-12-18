@@ -1,5 +1,13 @@
 # Изменения
 
+## 1.1.0b2
+- Test version. The experimental "where to stand" advisor keeps an HP reserve: a plan that takes you below 35% of max HP is chosen only when everything else is worse (an autopilot run went from 2750 to 429 HP for a priest and five fleas). On recordings: plans that dip below the reserve 9.2% -> 2.9% of the time, HP spent -14%, loot -8%.
+- Teleport priests: from the game code, a far one jumps to a lane that is neither its own nor next to it each time it takes enough damage, so it rarely reaches you in your lane. Sideways trolls (Troll_Sidewalk) are expected where they will be when they reach you.
+- Recordings keep the raw advice of both advisors, for a fair comparison.
+- Тестовая версия. Экспериментальный советник «где стоять» держит запас ОЗ: план, после которого ОЗ падают ниже 35% максимума, выбирается, только если всё остальное хуже (автопилот однажды опустился с 2750 до 429 ОЗ ради жреца и пяти блох). По записям: планов ниже запаса 9,2% → 2,9%, потеря ОЗ −14%, добыча −8%.
+- Жрец-телепорт: по коду игры дальний жрец после каждой порции урона прыгает на линию не свою и не соседнюю, поэтому редко доходит до вас по вашей линии. Тролль, который идёт вбок (Troll_Sidewalk), ожидается там, где он будет, когда дойдёт.
+- В запись пишутся сырые советы обоих советников, чтобы сравнивать честно.
+
 ## 1.1.0b1
 - Test version. The experimental "where to stand" advisor sees the damage of bullets that already hit an enemy but have not landed yet (the game applies them a moment later, and all at once when the enemy touches you). The released advisor counted that enemy as still at full HP, so it overrated contact damage about twice and was too afraid of priests, trolls and grunts.
 - Settings, "Test version": choose the advisor (experimental / stable) and show the other one's spot as a grey frame. Recordings keep both.

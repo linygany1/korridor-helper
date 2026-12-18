@@ -23,7 +23,8 @@ MOVE_COST = 0.05          # score per unit of sideways travel (the player moves 
 DETOUR_MAX = 2.2          # how far a side trip for body kills may go
 CHAIN3 = True             # plan chains of three key targets
 LETHAL_WINDOW = 3.0       # 'deadly here' looks only this far ahead (later threats you will dodge; they still cost score)
-HP_W_SAFE, HP_W_DANGER = 4.0, 14.0   # HP cost weight when healthy / near death (see hp_cost)
+HP_W_SAFE, HP_W_DANGER = 4.0, 14.0
+RESERVE, RESERVE_W = 0.35, 60.0      # experimental advisor: HP reserve (share of max HP) and the price of using it   # HP cost weight when healthy / near death (see hp_cost)
 REACTION = 0.3            # seconds before you react to a new advice
 DANGER_SIDE = 0.35        # extra margin around enemies whose touch would cost half your HP or more
 DANGER_FRONT = 0.8
@@ -609,7 +610,15 @@ def hp_cost(r, st, hp_now):
     hp_max = max(st.get('hp', hp_now), hp_now, 1)
     low = max(0.0, r['hp_min']) / hp_max
     w = HP_W_SAFE + (HP_W_DANGER - HP_W_SAFE) * max(0.0, 0.6 - low) / 0.6
-    return st.get('hp_scale', 1.0) * w * r['net'] / max(hp_now, 1)      # hp_scale: the advisor mode (LANE_MODES)
+    cost = st.get('hp_scale', 1.0) * w * r['net'] / max(hp_now, 1)      # hp_scale: the advisor mode (LANE_MODES)
+    if st.get('reserve'):
+        # experimental advisor: keep a reserve of HP. A plan that takes you below RESERVE of max HP pays a price
+        # bigger than any priest is worth (an autopilot run went from 2750 to 429 HP for a priest and five fleas);
+        # it is chosen only when every other plan is worse.
+        R = st['reserve']
+        eaten = max(0.0, R - low) - max(0.0, R - hp_now / hp_max)      # reserve this plan uses up (not what is
+        cost += RESERVE_W * max(0.0, eaten) / R                         # already gone before it)
+    return cost
 
 
 def ahead_of_time(enemies, hazards, lag):
@@ -960,13 +969,61 @@ def apply_pending(enemies):
     return out
 
 
+TELEPORT_MIN_Z = 8.0     # Priest_Teleport jumps only while farther than this (world z; 48 jumps in recordings: >= 8.0)
+TELEPORT_P = 0.8         # chance it jumps away before that when it stands in front of your guns
+WALL_X = 3.2             # side walls of the corridor (outermost enemies seen at +-3.21)
+
+
+def expand_teleport(enemies, pz):
+    """Priest_Teleport (OpponentHealth_Priest_Teleport.ExtraDamageEffect / Teleport, from the game code): every
+    time the damage it took reaches threshold x max HP while it is still far (z > minDistance), it jumps to a random
+    lane that is neither its own nor next to it, and leaves imps behind. So a far teleport priest in your lane will
+    most likely not reach you there: weighted copies in the lanes it can jump to (like expand_hoppers)."""
+    out = []
+    for e in enemies:
+        if e['name'] != 'Priest_Teleport' or e.get('boss') or 'w' in e or e['pos'][2] <= TELEPORT_MIN_Z:
+            out.append(e)
+            continue
+        li = min(range(len(LANE_X)), key=lambda i: abs(LANE_X[i] - e['pos'][0]))
+        far = [j for j in range(len(LANE_X)) if abs(j - li) >= 2]
+        p = TELEPORT_P * min(1.0, (e['pos'][2] - TELEPORT_MIN_Z) / 3.0)
+        if not far or p < HOP_MIN:
+            out.append(e)
+            continue
+        out.append(dict(e, w=1.0 - p))
+        for j in far:
+            out.append(dict(e, pos=(LANE_X[j], e['pos'][1], e['pos'][2]), w=p / len(far), ptr=('tp', e['ptr'], j)))
+    return out
+
+
+def predict_lateral(enemies, pz, v_default=6.0):
+    """Enemies that walk sideways (Troll_Sidewalk crosses the corridor at ~1 m/s, bouncing off the walls): place
+    them where they will be when they reach you, from the sideways speed the overlay measured (e['vx'])."""
+    out = []
+    for e in enemies:
+        vx = e.get('vx') or 0.0
+        if abs(vx) < 0.3 or e.get('boss'):
+            out.append(e)
+            continue
+        v = -e['vz'] if e['vz'] is not None and e['vz'] < -0.2 else v_default
+        t = max(0.0, (e['pos'][2] - pz - CONTACT_FRONT) / v)
+        x = e['pos'][0] + vx * t
+        span = 2 * WALL_X
+        k = (x + WALL_X) % (2 * span)                 # bounce off the walls
+        x = (k if k <= span else 2 * span - k) - WALL_X
+        out.append(dict(e, pos=(x, e['pos'][1], e['pos'][2])))
+    return out
+
+
 def choose_dual(enemies, hazards, st, P, hp_now, px, pz, gold_weight=0.02, lanes_only=False, advisor='stable',
                 both=False):
     """The plan of the chosen advisor, and the other one's when both are wanted (shown grey, recorded).
     'test' = the experimental advisor; 'stable' = the released one. Returns (main, other or None)."""
     def run(kind):
-        en = apply_pending(enemies) if kind == 'test' else enemies
-        return choose_spot(en, hazards, st, P, hp_now, px, pz, gold_weight, lanes_only)
+        if kind == 'test':
+            en = expand_teleport(predict_lateral(apply_pending(enemies), pz), pz)
+            return choose_spot(en, hazards, dict(st, reserve=RESERVE), P, hp_now, px, pz, gold_weight, lanes_only)
+        return choose_spot(enemies, hazards, st, P, hp_now, px, pz, gold_weight, lanes_only)
     main = run(advisor)
     other = run('stable' if advisor == 'test' else 'test') if both else None
     return main, other

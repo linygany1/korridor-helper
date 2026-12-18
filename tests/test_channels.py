@@ -70,3 +70,34 @@ class Pending(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class B2(unittest.TestCase):
+    P = dict(baseBulletSize=0.48, baseSideCannonSpread=66.0, baseSideCannonMultiplier=0.5, minCannonSpread=-3.0)
+
+    def test_reserve_only_charges_what_the_plan_eats(self):
+        st = dict(hp=3000)
+        r_ok = dict(hp_min=2000, net=500)
+        r_low = dict(hp_min=400, net=2100)
+        base = SIM.hp_cost(r_low, st, 2500)
+        self.assertEqual(SIM.hp_cost(r_ok, dict(st, reserve=0.35), 2500), SIM.hp_cost(r_ok, st, 2500))
+        self.assertGreater(SIM.hp_cost(r_low, dict(st, reserve=0.35), 2500) - base, 30)
+        # already below the line: the reserve price only for what goes further down
+        r_lower = dict(hp_min=500, net=100)
+        self.assertLess(SIM.hp_cost(r_lower, dict(st, reserve=0.35), 600) - SIM.hp_cost(r_lower, st, 600), 6)
+
+    def test_teleport_priest_spreads_to_far_lanes(self):
+        e = dict(ptr=1, name='Priest_Teleport', pos=(-0.58, 0.0, 20.0), hp=1000, maxhp=1000, vz=-3.0)
+        out = SIM.expand_teleport([e], 2.85)
+        self.assertAlmostEqual(sum(o['w'] for o in out), 1.0)
+        xs = {round(o['pos'][0], 2) for o in out[1:]}
+        self.assertEqual(xs, {-2.92, 1.75, 2.92})               # not its lane (-0.58), not -1.75 / 0.58
+        near = dict(e, pos=(-0.58, 0.0, 7.0))
+        self.assertEqual(SIM.expand_teleport([near], 2.85), [near])  # close: walks in
+
+    def test_sidewalk_lands_where_it_will_be(self):
+        e = dict(ptr=1, name='Troll_Sidewalk', pos=(-2.0, 0.0, 12.85), hp=1000, maxhp=1000, vz=-3.0, vx=1.0)
+        x = SIM.predict_lateral([e], 2.85)[0]['pos'][0]
+        self.assertAlmostEqual(x, -2.0 + (10.0 - SIM.CONTACT_FRONT) / 3.0, places=2)
+        e2 = dict(e, pos=(2.5, 0.0, 12.85))
+        self.assertLessEqual(SIM.predict_lateral([e2], 2.85)[0]['pos'][0], SIM.WALL_X)   # bounced off the wall
