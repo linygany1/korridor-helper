@@ -16,3 +16,6 @@ build/
 
 # copies of the game save made by tools/dev/save_jump.py
 save_backups/
+
+# developer tools: local only, never on GitHub
+tools/dev/
