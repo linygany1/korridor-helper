@@ -1,6 +1,6 @@
 # Изменения
 
-## Unreleased
+## 1.0.14
 - Game update of 24 December: new rune numbers, bullet size cap, Sloth's HP in endless.
 - Negative weight now counts: it is added to the other fire rate bonuses, as in the updated game. Before, the helper treated it as zero and undervalued the Glass Nail.
 - Busts: with Saint Elizabeth there are no more warnings about fire and plague, with Saint Francis about boss strikes and arrows. A black hole still pulls, so its warning stays.
