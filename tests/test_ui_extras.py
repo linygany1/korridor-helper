@@ -117,6 +117,65 @@ class WhatsNew(unittest.TestCase):
         self.assertEqual(old[0][1], ['Только русский'])          # one language only: shown as is
 
 
+class Update24Dec(unittest.TestCase):
+    """Game update of 24 Dec 2026: negative weight, bust protections, bullet size cap."""
+    def test_negative_weight_adds_to_fire_rate(self):
+        cat = types.SimpleNamespace(**vars(B.Catalog()))
+        real = B.totals
+        def rate(**bonus):
+            def fake(c, ids):
+                S = real(cat, [])
+                for k, v in bonus.items():
+                    S[k] += v
+                return S
+            B.totals = fake
+            try:
+                return B.stats(cat, [], {'stage': 0})['rate']
+            finally:
+                B.totals = real
+        base = rate()
+        self.assertAlmostEqual(rate(weight=-50) / base, 1.5)
+        self.assertAlmostEqual(rate(weight=-50, fireRate=100) / base, 2.5)       # added, not multiplied (3.0)
+        self.assertAlmostEqual(rate(weight=100) / base, 0.5)
+
+    def test_busts(self):
+        import esp as E
+        fire = dict(kind='zone', label=E._T('огонь'), dps=300)
+        hole = dict(kind='zone', label='x', ability='slothBlackHole', dps=100)
+        wall = dict(kind='zone', label=E._T('стена'), dps=1000)
+        hit = dict(kind='strike', label=E._T('удар'), damage=900)
+        left = lambda S: [h for h in (fire, hole, wall, hit) if not E.harmless(h, E.immunities(S))]
+        self.assertEqual(left({}), [fire, hole, wall, hit])
+        self.assertEqual(left({'cantTakeDamageZone': 1.0}), [hole, wall, hit])
+        self.assertEqual(left({'cantTakeStrikes': 1.0}), [fire, hole, wall])
+
+    def test_boss_events_without_what_cannot_hurt(self):
+        import esp as E
+        evs = [dict(at=1, lanes=[2], ability='philipstrike_left', name='a'),
+               dict(at=2, lanes=[3], ability='joanVomit', zone='joanVomit', name='b')]
+        real, E.all_boss_events = E.all_boss_events, lambda info, px, horizon=6.0: evs
+        try:
+            self.assertEqual(len(E.boss_events({}, 0)), 2)
+            self.assertEqual([e['name'] for e in E.boss_events({'immune': {'strikes'}}, 0)], ['b'])
+            self.assertEqual([e['name'] for e in E.boss_events({'immune': {'zones'}}, 0)], ['a'])
+        finally:
+            E.all_boss_events = real
+
+    def test_bullet_size_cap(self):
+        P = {'baseBulletSize': 0.48}
+        self.assertAlmostEqual(SIM.bullet_size(P, {'S': {'bulletSize': 0.5}}), 0.98)
+        self.assertEqual(SIM.bullet_size(P, {'S': {'bulletSize': 9}}), 2.6)
+
+    def test_never_updates_a_git_checkout(self):
+        import updater
+        real, updater.is_checkout = updater.is_checkout, lambda: True
+        try:
+            with self.assertRaises(RuntimeError):
+                updater.apply({'url': 'http://127.0.0.1:9/none'})
+        finally:
+            updater.is_checkout = real
+
+
 if __name__ == '__main__':
     unittest.main()
 

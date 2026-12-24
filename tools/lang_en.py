@@ -112,13 +112,14 @@ EN = {
     'Тестовый забег: в анализ не входит.\n': 'Test run: not included in the analysis.\n',
     '\nЗаписи: ': '\nRecordings: ',
     'демо': 'demo',
+    'это папка разработки (git): обновляйте её через git': 'this is a development folder (git): update it with git',
     'Забег не идёт (сохранение %s). Показан пустой билд.': 'No run in progress (save %s). Showing an empty build.',
     'Уровень %d · золото %d · метки %d · сохранение %s': 'Level %d · gold %d · marks %d · save %s',
     'Урон %d (×%.2f)  выстр/с %.1f  пуль %d  пушки %.0f  пробит. %+d\nОЗ %.0f  реген %.1f  броня %d  скорость %.2f\n'
-    'Вес %+.0f%% → скорострельность ÷%.2f\nЭтаж %d: враги ~%d ОЗ · пуль на убийство %.1f · убийств/с %.2f · '
+    'Вес %+.0f%% → скорострельность %s\nЭтаж %d: враги ~%d ОЗ · пуль на убийство %.1f · убийств/с %.2f · '
     'телом %.0f/мин\n%s':
         'Damage %d (×%.2f)  shots/s %.1f  bullets %d  cannons %.0f  pierce %+d\nHP %.0f  regen %.1f  armor %d  '
-        'speed %.2f\nWeight %+.0f%% → fire rate ÷%.2f\nFloor %d: enemies ~%d HP · bullets per kill %.1f · '
+        'speed %.2f\nWeight %+.0f%% → fire rate %s\nFloor %d: enemies ~%d HP · bullets per kill %.1f · '
         'kills/s %.2f · body %.0f/min\n%s',
     'Неизвестно: ': 'Unknown: ',
     'Пока нечего показать: соберите хотя бы пару предметов.\n': 'Nothing to show yet: collect a couple of items.\n',

@@ -58,7 +58,7 @@
     "holyBulletDamage": 0.008, "holyBulletPierce": 0.8, "holyFervorReloadSpeedMultiplier": 0.012,
     "holyCooldown": 0.12, "holyFervorDuration": 0.15, "holyDamage": 0.05, "holyRegen": 0.01,
     "holySideCannonsPairBonus": 3, "divineShield": 5, "revive": 5, "cantBeStunnedOrSlowed": 3,
-    "cantTakeDamageZone": 3, 
+    "cantTakeDamageZone": 3, "cantTakeStrikes": 3,
     "bloodlustMaxStacks": 2.5, "bloodlustRegenMultiplier": 0.01, "bloodlustSideCannonsPairBonus": 2.5,
     "bloodbileSlow": 0.1, "bloodbileDuration": 0.5, "bloodbileDamage": 0.15, "holyHammerSizeIsBloodlustSize": 3,
     "goldMultiplier": 0.01, "goldenImpInitialCount": 0.3, "goldImpSpread": 1.5, "markImpSpread": 1.5,

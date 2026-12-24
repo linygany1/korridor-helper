@@ -21,11 +21,12 @@ Burst() = round(T(burst))                   (доп. пули в очереди)
 ## Скорострельность
 ```
 Weight()        = max(0, T(weight))
+Обновление 24.12.2026: отрицательный вес больше не множитель (было ÷ 1/(1+|вес|/100)), а слагаемое ниже
 WeightDivider() = 1 + (Weight + [holy активен] T(holyWeight)) / 100
 ReloadSpeedMultiplier() = 1 + ( T(fireRate) + gold/1000 * T(goldToFireRate)
                               + [holy] T(holyFervorReloadSpeedMultiplier) * активных holy
                               + [кровожадность] T(bloodlustReloadSpeedMultiplier) * стаков
-                              + [ОЗ полные] T(maxHPFireRateMultiplier) + временные баффы ) / 100
+                              + [ОЗ полные] T(maxHPFireRateMultiplier) + временные баффы + max(0, -T(weight)) ) / 100
 ReloadSpeed() = 1 * ReloadSpeedMultiplier() * (1 + T(fireRateMultiplier)/100) / WeightDivider()
                 * [туториал 1.3] * [бой с боссом 3.5]
 ReloadTime()  = 0.2 / ReloadSpeed()         (выстрелов в секунду = 1 / ReloadTime)

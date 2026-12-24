@@ -35,6 +35,13 @@ BLOOD_RANGE = 3.2          # Player.BloodlustRange(): an enemy dying this close 
 BLOOD_KILL_VALUE = 0.6
 # enemies worth killing EARLY: (bonus, seconds over which the bonus fades)
 # (priests are ordinary enemies that drop a gem: their priority comes from the gem value, not from urgency)
+BULLET_SIZE_MAX = 2.6      # BulletBehavior.Setup caps the bullet size (was 4 before the update of 24 Dec 2026)
+
+
+def bullet_size(P, st):
+    return min(P['baseBulletSize'] + st['S'].get('bulletSize', 0), BULLET_SIZE_MAX)
+
+
 URGENT = {'Centaur': (4.0, 3.0), 'Grunt_FireCharge': (4.0, 3.0), 'Grunt_Lance': (3.0, 3.0), 'Gargoyle': (2.0, 3.0)}
 
 
@@ -111,7 +118,7 @@ class DamageMeter:
         """{id: model dps on it} for the current position, and the set of ids crossed by any ray."""
         rays = [(math.tan(math.radians(a)), d) for a, d in weapon_rays(st, P)]
         k_hit = 1 + int(st['S'].get('pierce', 0))
-        bhalf = (P['baseBulletSize'] + st['S'].get('bulletSize', 0)) / 2
+        bhalf = bullet_size(P, st) / 2
         dps, crossed = {}, set()
         for tg, d in rays:
             hits = []
@@ -235,7 +242,7 @@ def simulate(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0, dt
     scale, ambient = st.get('dmg_scale', 1.0), st.get('ambient_dps', 0.0)
     rays = [(math.tan(math.radians(a)), d * scale) for a, d in weapon_rays(st, P)]
     k_hit = 1 + int(st['S'].get('pierce', 0))
-    bhalf = (P['baseBulletSize'] + st['S'].get('bulletSize', 0)) / 2
+    bhalf = bullet_size(P, st) / 2
     armor = st['armor']
     exe = execute_share(st)
     es = [dict(e, hp=shot_hp(e, st, exe), x=e['pos'][0], z=e['pos'][2], alive=True,
@@ -406,7 +413,7 @@ def simulate_np(enemies, hazards, st, P, hp_now, px0, pz, target_x, horizon=8.0,
     scale, ambient = st.get('dmg_scale', 1.0), st.get('ambient_dps', 0.0)
     rays = [(math.tan(math.radians(a)), d * scale) for a, d in weapon_rays(st, P)]
     k_hit = 1 + int(st['S'].get('pierce', 0))
-    bhalf = (P['baseBulletSize'] + st['S'].get('bulletSize', 0)) / 2
+    bhalf = bullet_size(P, st) / 2
     armor = st['armor']
     X = np.array([e['pos'][0] for e in enemies], dtype=float)
     Z = np.array([e['pos'][2] for e in enemies], dtype=float)

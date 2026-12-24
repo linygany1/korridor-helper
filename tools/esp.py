@@ -438,6 +438,22 @@ def merge_hazards(live, model):
     return out
 
 
+def immunities(S):
+    """What the hero's busts switch off (from the game code, update of 24 Dec 2026):
+    'zones'   cantTakeDamageZone (St Elizabeth): Player.DamageZoneUpdate - fire, plague and other floor zones;
+    'strikes' cantTakeStrikes (St Francis): FX_InstantAttack.DealDamage and FX_ArcherArrow.Strike."""
+    return {k for k, bonus in (('zones', 'cantTakeDamageZone'), ('strikes', 'cantTakeStrikes')) if S.get(bonus, 0) > 0}
+
+
+def harmless(h, immune):
+    """A hazard or boss event the hero is immune to. A black hole still pulls; Hugh's walls are no damage zone."""
+    if h.get('kind', 'zone' if h.get('zone') else 'strike') == 'strike':
+        return 'strikes' in immune
+    if 'slothBlackHole' in (h.get('ability'), h.get('zone'), h.get('fx')) or h.get('label') in (_T('чёрная дыра'), _T('стена')):
+        return False
+    return 'zones' in immune
+
+
 def zone_kind(zone):
     """'plague' / 'hole' / 'fire' for the warnings: the zone under you is not always fire."""
     lab = (zone or {}).get('label')
@@ -564,6 +580,12 @@ def plan_lanes(fr, st, hp_now, boss_danger=None, gate_bonus=None, approach_defau
     return out
 
 
+def boss_events(info, px, horizon=6.0):
+    """Coming boss attacks that can hurt the hero (info['immune']: see immunities)."""
+    immune = info.get('immune') or ()
+    return [ev for ev in all_boss_events(info, px, horizon) if not harmless(ev, immune)]
+
+
 def boss_lanes(info, horizon=6.0, px=0.0):
     """{slot: (seconds to impact, label)}: the earliest coming boss hit on each lane."""
     danger = {}
@@ -574,7 +596,7 @@ def boss_lanes(info, horizon=6.0, px=0.0):
     return danger
 
 
-def boss_events(info, px, horizon=6.0):
+def all_boss_events(info, px, horizon=6.0):
     """Coming boss IMPACTS in time order: [{'at', 'lanes', 'name', 'ability'}] (see boss.events: running
     strikes stay until they land; the mace lands ~0.7 s after its pattern starts)."""
     out = []
@@ -774,6 +796,9 @@ class Esp:
             st = dict(st, rate=st['rate'] * rate_m, regen=st['regen'] * regen_m)
         hp_now = st_.get('hp') or st['hp']
         bossinfo, bossdbg = self.read_boss()
+        immune = immunities(st['S'])
+        if bossinfo:
+            bossinfo['immune'] = immune
         danger = boss_lanes(bossinfo, px=fr['player'][0]) if bossinfo else None
         self.last_px = fr['player'][0]
         if bossinfo:
@@ -803,6 +828,7 @@ class Esp:
             else:
                 e.pop('dv', None)
         hazards = merge_hazards(fr.get('hazards') or [], self.boss_hazards(fr, bossinfo, danger, hp_now, st['hp']))
+        hazards = [h_ for h_ in hazards if not harmless(h_, immune)]
         spawns = self.predicted_spawns(fr, bossinfo, ctx['stage'])
         fr['spawns'] = spawns
         px, pz = fr['player'][0], fr['player'][2]
@@ -911,7 +937,7 @@ class Esp:
         pz, px = fr['player'][2], fr['player'][0]
         out = []
         stage = self.scene.stage if self.scene else 0
-        for ev in boss_events(info, px):
+        for ev in all_boss_events(info, px):          # what the hero is immune to is dropped later (harmless)
             if ev.get('zone'):
                 z = BS.ZONES[ev['zone']]
                 dps = BS.zone_dps(ev['zone'], stage)
@@ -921,7 +947,7 @@ class Esp:
                     out.append(dict(kind='zone', x0=LANES[s] - z['half'], x1=LANES[s] + z['half'],
                                     z0=pz - 2 if z['lane'] else pz - z['half'], z1=pz + 40 if z['lane'] else pz + z['half'],
                                     start=ev['at'], end=ev['at'] + ev['dur'], dps=dps, label=ev['name'],
-                                    ability=ev['ability']))
+                                    ability=ev['ability'], fx=ev['zone']))
                 continue
             dmg = BS.strike_damage(ev['ability'], stage, self.boss_learned)
             for s in ev['lanes']:
@@ -1096,7 +1122,7 @@ class Esp:
                 for pat, start in bossinfo.get('upcoming') or []:
                     if start > 4.0:
                         break
-                    if pat['ability'] == 'joanVomit':
+                    if pat['ability'] == 'joanVomit' and 'zones' not in bossinfo.get('immune', ()):
                         hint = _T('рвота через %.1f с — лужи появятся на случайных линиях') % start
                     elif pat['ability'] == 'hughCloseWalls':
                         hint = _T('стены начнут сжиматься через %.1f с — держись ближе к центру') % start

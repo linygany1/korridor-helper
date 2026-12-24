@@ -31,6 +31,11 @@ def current_version():
     return __version__
 
 
+def is_checkout():
+    """Running from the git working copy: an update would overwrite the sources (and unfinished edits)."""
+    return not FROZEN and os.path.exists(os.path.join(ROOT, '.git'))
+
+
 def vtuple(v):
     """'1.0.9' -> (1, 0, 9, 1, 0); a test build '1.1.0b2' -> (1, 1, 0, 0, 2): older than '1.1.0' itself."""
     m = re.match(r'\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?\s*(?:-?(?:b|beta)\.?(\d+))?', v or '', re.I)
@@ -107,6 +112,8 @@ def _kept(rel):
 
 def apply(info, progress=None):
     """Download, verify and install. Returns the list of replaced files. Raises on any problem (nothing changed)."""
+    if is_checkout():
+        raise RuntimeError(_T('это папка разработки (git): обновляйте её через git'))
     req = urllib.request.Request(info['url'], headers={'User-Agent': UA['User-Agent']})
     buf = io.BytesIO()
     with urllib.request.urlopen(req, timeout=60) as r:

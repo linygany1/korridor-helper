@@ -165,10 +165,12 @@ def stats(cat, ids, ctx):
     # DamageMultiplier() = 1 + (damageMultiplier + [HP full] maxHPDamageMultiplier) / 100
     mult = 1 + (S['damageMultiplier'] + up * S['maxHPDamageMultiplier']) / 100
     dmg = max(1, rint(flat * mult + S['goldToDamage'] * gold_k))
-    # WeightDivider() = 1 + weight/100 ; it divides FIRE RATE
+    # WeightDivider() = 1 + weight/100 (1 for a negative weight); it divides FIRE RATE
     wdiv = 1 + weight / 100
     # ReloadSpeedMultiplier() = 1 + (fireRate + gold/1000*goldToFireRate + [HP full] maxHPFireRateMultiplier)/100
-    rsm = 1 + (S['fireRate'] + S['goldToFireRate'] * gold_k + up * S['maxHPFireRateMultiplier']) / 100
+    # Negative weight (game update of 24 Dec 2026): -weight% is ADDED here, next to the other fire rate bonuses
+    rsm = 1 + (S['fireRate'] + S['goldToFireRate'] * gold_k + up * S['maxHPFireRateMultiplier']
+               + max(0.0, -S['weight'])) / 100
     # Bloodlust: an enemy dying within BloodlustRange() (3.2) of you starts a stack lasting
     # 1.2s * (1 + bloodlustDuration/100); each stack adds bloodlustReloadSpeedMultiplier% fire rate.
     # Uptime = 1 - exp(-rate_of_kills_in_range * duration) (Poisson), kill rate measured in recordings.

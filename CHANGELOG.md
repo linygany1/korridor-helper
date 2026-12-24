@@ -1,5 +1,13 @@
 # Изменения
 
+## Unreleased
+- Game update of 24 December: new rune numbers, bullet size cap, Sloth's HP in endless.
+- Negative weight now counts: it is added to the other fire rate bonuses, as in the updated game. Before, the helper treated it as zero and undervalued the Glass Nail.
+- Busts: with Saint Elizabeth there are no more warnings about fire and plague, with Saint Francis about boss strikes and arrows. A black hole still pulls, so its warning stays.
+- Обновление игры от 24 декабря: новые числа рун, предел размера пули, ОЗ Лени в бесконечном режиме.
+- Отрицательный вес теперь учитывается: он складывается с остальными прибавками к скорострельности, как в обновлённой игре. Раньше помощник считал его нулём и недооценивал Стеклянный гвоздь.
+- Бюсты: с Елизаветой больше нет предупреждений об огне и чуме, с Франциском — об ударах боссов и стрелах. Чёрная дыра всё равно тянет, поэтому её предупреждение осталось.
+
 ## 1.1.0b5
 - Test version: everything from 1.0.13 plus the experimental advisor of 1.1.0b2.
 - Тестовая версия: всё из 1.0.13 и экспериментальный советник из 1.1.0b2.

@@ -480,6 +480,8 @@ class App:
     def check_update(self, channel=None):
         try:
             import updater
+            if updater.is_checkout():
+                return                               # the project folder: never overwrite the sources
             info = updater.check(channel=channel or self.cfg.get('channel', 'stable'))
         except Exception:
             return                                   # offline / GitHub unavailable: say nothing
@@ -1347,12 +1349,12 @@ class App:
         self.summary.config(text=(
             _T('Урон %d (×%.2f)  выстр/с %.1f  пуль %d  пушки %.0f  пробит. %+d\n'
             'ОЗ %.0f  реген %.1f  броня %d  скорость %.2f\n'
-            'Вес %+.0f%% → скорострельность ÷%.2f\n'
+            'Вес %+.0f%% → скорострельность %s\n'
             'Этаж %d: враги ~%d ОЗ · пуль на убийство %.1f · убийств/с %.2f · телом %.0f/мин\n'
             '%s')) % (
             s['damage'], s['mult'], s['rate'], s['shots'], s['cannons'], s['S']['pierce'],
             s['hp'], s['regen'], s['armor'], s['speed'],
-            s['weight'], s['wdiv'], (ctx.get('stage') or 0) + 1, s['ehp'], s['bullets_per_kill'], s['kills'],
+            s['weight'], '%+.0f%%' % -s['weight'] if s['weight'] < 0 else '÷%.2f' % s['wdiv'], (ctx.get('stage') or 0) + 1, s['ehp'], s['bullets_per_kill'], s['kills'],
             s['body'], B.need_text(cat, ids, ctx)))
         # build
         self.build_tree.delete(*self.build_tree.get_children())
