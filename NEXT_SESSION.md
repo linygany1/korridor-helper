@@ -3,8 +3,8 @@
 Помощник для KORRIDOR (Unity IL2CPP, одиночная игра): окно сборки + оверлей поверх игры, только ЧИТАЕТ память игры.
 Запуск: `build_helper.bat` (или `KORRIDOR Helper.bat`). Документы: `BUILD_HELPER.md` (как пользоваться),
 `FORMULAS.md` (формулы из кода игры), `DATA_MAP.md` (где лежат данные), `CHANGELOG.md` (что вошло в релизы).
-Последний стабильный релиз: **1.0.13**, тестовый (пред-релиз): **1.1.0b5** — 19 декабря.
-В репозитории version.py = 1.1.0b3 (тестовая). Следующий стабильный выпуск — снова поднять до 1.0.x / 1.1.0.
+Последний стабильный релиз: **1.0.14**, тестовый (пред-релиз): **1.1.0b6** — 24 декабря (под обновление игры 24.12; на запущенной новой версии игры НЕ проверено).
+В репозитории version.py = 1.1.0b6 (тестовая). Следующий стабильный выпуск — снова поднять до 1.0.x / 1.1.0.
 
 ## Состояние на конец сессии: всё выпущено в 1.0.8
 
@@ -165,7 +165,7 @@ selfcheck чистый (только старое предупреждение b
   на живой игре: данные действительно приходят? Пустой результат ≠ «ничего нет».
 - Записи: `recordings/<время>/frames.jsonl.gz` (с 1.0.5 запись по умолчанию выключена). Анализ: `tools/analyze_rec.py`.
 - Релиз: поднять `tools/version.py` → раздел «## <версия>» в `CHANGELOG.md` (EN + RU) → коммит с
-  `git -c user.email=28450967+linygany1@users.noreply.github.com`, в конце `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+  `git -c user.email=28450967+linygany1@users.noreply.github.com`, в конце `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`
   → `git fetch` и push в main → `PYTHONIOENCODING=utf-8 python tools/make_release.py --publish` (до 10 мин)
   → проверить `gh release view` и `"build/dist/KORRIDOR Helper/KORRIDOR Helper.exe" --selftest`.
   Два архива: исходники и `KORRIDOR_Helper-<v>-win64.zip` (подчёркивание в имени обязательно для старых апдейтеров).

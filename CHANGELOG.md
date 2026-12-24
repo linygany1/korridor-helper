@@ -1,5 +1,9 @@
 # Изменения
 
+## 1.1.0b6
+- Test version: everything from 1.0.14 plus the experimental advisor of 1.1.0b2.
+- Тестовая версия: всё из 1.0.14 и экспериментальный советник из 1.1.0b2.
+
 ## 1.0.14
 - Game update of 24 December: new rune numbers, bullet size cap, Sloth's HP in endless.
 - Negative weight now counts: it is added to the other fire rate bonuses, as in the updated game. Before, the helper treated it as zero and undervalued the Glass Nail.
